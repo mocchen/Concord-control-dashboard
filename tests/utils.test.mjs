@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   apiDisplay,
   delayLabel,
+  displayNameFor,
   flagForName,
   formatBytes,
   formatDuration,
@@ -14,6 +15,7 @@ import {
   qualityForDelay,
   sparklineSvg,
   truncate,
+  visibleProxyGroups,
 } from '../src/utils.js';
 
 test('byte and rate formatting use binary units with one decimal', () => {
@@ -59,6 +61,15 @@ test('badges keep a useful initial when no flag matches', () => {
   assert.equal(initialsFor(''), '?');
 });
 
+test('node labels strip flag emoji that are already shown as a badge', () => {
+  assert.equal(displayNameFor('🇭🇰 香港 akari 腾讯前海'), '香港 akari 腾讯前海');
+  assert.equal(displayNameFor('🇯🇵 Tokyo'), 'Tokyo');
+  assert.equal(displayNameFor('Tokyo 🇯🇵'), 'Tokyo');
+  assert.equal(displayNameFor('Node-01'), 'Node-01');
+  assert.equal(displayNameFor('🇭🇰'), '🇭🇰');
+  assert.equal(displayNameFor(''), '');
+});
+
 test('the latest delay and its quality are read from proxy history', () => {
   const proxy = {
     history: [
@@ -87,4 +98,42 @@ test('sparklines tolerate empty and single-value series', () => {
 test('long text is truncated with an ellipsis', () => {
   assert.equal(truncate('short', 10), 'short');
   assert.equal(truncate('0123456789', 6), '01234…');
+});
+
+test('the GLOBAL group is shown first only in global mode', () => {
+  const proxies = {
+    Proxy: { name: 'Proxy', type: 'Selector', all: ['DIRECT'] },
+    Auto: { name: 'Auto', type: 'URLTest', all: ['DIRECT'] },
+    GLOBAL: {
+      name: 'GLOBAL',
+      type: 'Selector',
+      all: ['Proxy', 'DIRECT'],
+      hidden: true,
+    },
+    DIRECT: { name: 'DIRECT', type: 'Direct' },
+    Hidden: { name: 'Hidden', type: 'Selector', all: ['DIRECT'], hidden: true },
+  };
+  assert.deepEqual(
+    visibleProxyGroups(proxies, 'rule').map((group) => group.name),
+    ['Proxy', 'Auto'],
+  );
+  assert.deepEqual(
+    visibleProxyGroups(proxies, 'direct').map((group) => group.name),
+    ['Proxy', 'Auto'],
+  );
+  assert.deepEqual(
+    visibleProxyGroups(proxies, 'global').map((group) => group.name),
+    ['GLOBAL', 'Proxy', 'Auto'],
+  );
+});
+
+test('GLOBAL remains visible when no other proxy groups exist', () => {
+  const proxies = {
+    GLOBAL: { name: 'GLOBAL', type: 'Selector', all: ['DIRECT'] },
+    DIRECT: { name: 'DIRECT', type: 'Direct' },
+  };
+  assert.deepEqual(
+    visibleProxyGroups(proxies, 'rule').map((group) => group.name),
+    ['GLOBAL'],
+  );
 });

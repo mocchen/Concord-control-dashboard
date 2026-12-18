@@ -1,15 +1,17 @@
 import { icon } from '../icons.js';
 import { groupIconElement } from '../group-icon.js';
+import { flagIconElement } from '../flag-icon.js';
 import { emptyState, h, setButtonBusy, toast } from '../ui.js';
 import {
   DEFAULT_TEST_URL,
   delayLabel,
   delayTone,
-  flagForName,
+  displayNameFor,
   formatNumber,
   initialsFor,
   isAbortError,
   lastDelay,
+  visibleProxyGroups,
 } from '../utils.js';
 
 function groupTypeLabel(type) {
@@ -48,6 +50,7 @@ export function renderProxies(container, ctx) {
       </label>
       <button class="btn ghost" id="proxy-refresh" type="button">${icon('refresh', 16)}<span>刷新</span></button>
       <button class="btn ghost" id="test-all" type="button">${icon('activity', 16)}<span>全部测速</span></button>
+      <button class="btn ghost" id="toggle-groups" type="button">${icon('chevronDown', 16)}<span>全部展开</span></button>
     </div>
     <div class="proxy-summary" id="proxy-summary">正在加载代理…</div>
     <div class="proxy-groups" id="proxy-groups">
@@ -58,6 +61,7 @@ export function renderProxies(container, ctx) {
     search: container.querySelector('#proxy-search'),
     refresh: container.querySelector('#proxy-refresh'),
     testAll: container.querySelector('#test-all'),
+    toggleAll: container.querySelector('#toggle-groups'),
     summary: container.querySelector('#proxy-summary'),
     groups: container.querySelector('#proxy-groups'),
   };
@@ -67,21 +71,22 @@ export function renderProxies(container, ctx) {
   let testingAll = false;
   let failureReported = false;
   let proxies = {};
+  let mode = 'rule';
   let query = '';
   let focusApplied = false;
   const delays = {};
   const testing = new Set();
-  const collapsed = new Set();
+  const expanded = new Set();
   const selecting = new Set();
 
   function currentGroups() {
-    const all = Object.values(proxies).filter(
-      (proxy) => Array.isArray(proxy?.all) && !proxy.hidden && proxy.name !== 'GLOBAL',
-    );
-    if (all.length > 0) return all;
-    return Object.values(proxies).filter(
-      (proxy) => Array.isArray(proxy?.all) && !proxy.hidden,
-    );
+    return visibleProxyGroups(proxies, mode);
+  }
+
+  function toggleGroup(name) {
+    if (expanded.has(name)) expanded.delete(name);
+    else expanded.add(name);
+    render();
   }
 
   function delayOf(name, proxy) {
@@ -92,10 +97,12 @@ export function renderProxies(container, ctx) {
   function nodeBadge(name, proxy) {
     const isGroup = Array.isArray(proxy?.all);
     if (isGroup) {
-      return h('span', { class: 'node-badge group', html: icon('layers', 18) });
+      return groupIconElement(proxy, { size: 18 });
     }
-    const flag = flagForName(name);
-    if (flag) return h('span', { class: 'node-badge flag', text: flag });
+    const flagIcon = flagIconElement(name);
+    if (flagIcon) {
+      return h('span', { class: 'node-badge flag' }, flagIcon);
+    }
     return h('span', { class: 'node-badge', text: initialsFor(name) });
   }
 
@@ -122,6 +129,7 @@ export function renderProxies(container, ctx) {
     const proxy = proxies[memberName];
     const selected = group.now === memberName;
     const selectable = groupIsSelectable(group);
+    const displayName = displayNameFor(memberName);
     const row = h('div', {
       class: `proxy-node${selected ? ' selected' : ''}${selectable ? ' selectable' : ''}${selecting.has(`${group.name}:${memberName}`) ? ' is-selecting' : ''}`,
       dataset: { group: group.name, node: memberName, selectable: selectable ? '1' : '0' },
@@ -138,7 +146,7 @@ export function renderProxies(container, ctx) {
       h(
         'span',
         { class: 'node-info' },
-        h('span', { class: 'node-name', text: memberName, title: memberName }),
+        h('span', { class: 'node-name', text: displayName, title: memberName }),
         h('span', { class: 'node-type', text: proxy?.type || (Array.isArray(proxy?.all) ? '代理组' : '节点') }),
       ),
     );
@@ -153,9 +161,9 @@ export function renderProxies(container, ctx) {
     return row;
   }
 
-  function groupHeader(group) {
+  function groupHeader(group, isCollapsed) {
     const now = group.now || '—';
-    const flag = flagForName(now);
+    const nowLabel = group.now ? displayNameFor(group.now) : now;
     const selectable = groupIsSelectable(group);
     const header = h('div', { class: 'proxy-group-head' });
     header.append(
@@ -179,8 +187,8 @@ export function renderProxies(container, ctx) {
         h(
           'span',
           { class: 'group-now' },
-          flag ? h('span', { class: 'group-flag', text: flag }) : null,
-          h('span', { text: now, title: now }),
+          flagIconElement(now, { className: 'group-flag' }),
+          h('span', { text: nowLabel, title: now }),
         ),
       ),
       h(
@@ -200,8 +208,9 @@ export function renderProxies(container, ctx) {
           class: 'icon-btn subtle compact group-collapse',
           type: 'button',
           dataset: { collapse: group.name },
-          title: collapsed.has(group.name) ? '展开代理组' : '收起代理组',
-          'aria-label': collapsed.has(group.name) ? '展开代理组' : '收起代理组',
+          title: isCollapsed ? '展开代理组' : '收起代理组',
+          'aria-label': isCollapsed ? '展开代理组' : '收起代理组',
+          'aria-expanded': String(!isCollapsed),
           html: icon('chevronDown', 17),
         }),
       ),
@@ -211,6 +220,7 @@ export function renderProxies(container, ctx) {
 
   function render() {
     const groups = currentGroups();
+    if (focusGroup && !focusApplied) expanded.add(focusGroup);
     const totalNodes = Object.values(proxies).filter(
       (proxy) => !Array.isArray(proxy?.all),
     ).length;
@@ -229,24 +239,29 @@ export function renderProxies(container, ctx) {
       if (!groupMatches && members.length === 0) continue;
       visibleGroups += 1;
       for (const name of members) visibleNodeNames.add(name);
+      const isCollapsed = !expanded.has(group.name);
       const card = h('section', {
-        class: `card proxy-group${collapsed.has(group.name) ? ' collapsed' : ''}`,
+        class: `card proxy-group${isCollapsed ? ' collapsed' : ''}`,
         dataset: { groupName: group.name },
       });
-      card.append(groupHeader(group));
-      const membersNode = h('div', { class: 'proxy-members' });
-      if (members.length === 0) {
-        membersNode.append(
-          h('div', { class: 'proxy-group-empty', text: '该代理组没有节点。' }),
-        );
-      } else {
-        membersNode.append(...members.map((name) => proxyNode(group, name)));
+      card.append(groupHeader(group, isCollapsed));
+      if (!isCollapsed) {
+        const membersNode = h('div', { class: 'proxy-members' });
+        if (members.length === 0) {
+          membersNode.append(
+            h('div', { class: 'proxy-group-empty', text: '该代理组没有节点。' }),
+          );
+        } else {
+          membersNode.append(...members.map((name) => proxyNode(group, name)));
+        }
+        card.append(membersNode);
       }
-      card.append(membersNode);
       cards.push(card);
     }
 
     refs.summary.textContent = `${formatNumber(visibleGroups)} 个代理组 · ${formatNumber(q ? visibleNodeNames.size : totalNodes)} 个节点`;
+    const anyExpanded = groups.some((group) => expanded.has(group.name));
+    refs.toggleAll.innerHTML = `${icon(anyExpanded ? 'chevronUp' : 'chevronDown', 16)}<span>${anyExpanded ? '全部收起' : '全部展开'}</span>`;
     if (cards.length === 0) {
       refs.groups.replaceChildren(
         emptyState(
@@ -276,8 +291,15 @@ export function renderProxies(container, ctx) {
     if (loading || destroyed) return;
     loading = true;
     try {
-      const next = await ctx.api.proxies({ timeout: 12_000 });
-      proxyState(next);
+      const [proxyResult, configResult] = await Promise.allSettled([
+        ctx.api.proxies({ timeout: 12_000 }),
+        ctx.api.configs({ timeout: 12_000 }),
+      ]);
+      if (proxyResult.status === 'rejected') throw proxyResult.reason;
+      if (configResult.status === 'fulfilled') {
+        mode = String(configResult.value?.mode ?? 'rule').toLowerCase();
+      }
+      proxyState(proxyResult.value);
       failureReported = false;
       render();
     } catch (error) {
@@ -414,6 +436,16 @@ export function renderProxies(container, ctx) {
   });
   refs.refresh.addEventListener('click', () => loadProxies());
   refs.testAll.addEventListener('click', () => testAll());
+  refs.toggleAll.addEventListener('click', () => {
+    const groups = currentGroups();
+    const anyExpanded = groups.some((group) => expanded.has(group.name));
+    if (anyExpanded) {
+      expanded.clear();
+    } else {
+      for (const group of groups) expanded.add(group.name);
+    }
+    render();
+  });
 
   refs.groups.addEventListener('click', (event) => {
     const testNodeButton = event.target.closest('[data-test-node]');
@@ -430,10 +462,14 @@ export function renderProxies(container, ctx) {
     }
     const collapseButton = event.target.closest('[data-collapse]');
     if (collapseButton) {
-      const name = collapseButton.dataset.collapse;
-      if (collapsed.has(name)) collapsed.delete(name);
-      else collapsed.add(name);
-      render();
+      event.stopPropagation();
+      toggleGroup(collapseButton.dataset.collapse);
+      return;
+    }
+    const groupHead = event.target.closest('.proxy-group-head');
+    if (groupHead) {
+      const card = groupHead.closest('.proxy-group');
+      if (card?.dataset.groupName) toggleGroup(card.dataset.groupName);
       return;
     }
     const node = event.target.closest('.proxy-node');

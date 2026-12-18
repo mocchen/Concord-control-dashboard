@@ -1208,6 +1208,12 @@ input:focus-visible,
   line-height: 1;
 }
 
+.conn-flag.flag-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
 .conn-exit-name,
 .conn-chain-name {
   min-width: 0;
@@ -1331,6 +1337,36 @@ input:focus-visible,
   flex: none;
   font-size: 11px;
   line-height: 1;
+}
+
+.flag-icon {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  object-fit: cover;
+  background: var(--surface-3);
+  border-radius: 4px;
+}
+
+span.flag-icon {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.group-flag.flag-icon {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.status-avatar .flag-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 
 .group-chevron {
@@ -1567,17 +1603,26 @@ input:focus-visible,
 .proxy-groups {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .proxy-group {
-  padding: 16px 18px 18px;
+  padding: 14px 16px 16px;
+}
+
+.proxy-group.collapsed {
+  padding: 10px 14px;
 }
 
 .proxy-group-head {
   display: flex;
   align-items: center;
   gap: 11px;
+  cursor: pointer;
+}
+
+.proxy-group-head:hover .group-name {
+  color: var(--accent);
 }
 
 .proxy-group-head > .group-avatar {
@@ -1685,6 +1730,12 @@ input:focus-visible,
 .node-badge.flag {
   font-size: 17px;
   line-height: 1;
+}
+
+.node-badge.flag .flag-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 
 .node-badge.group {

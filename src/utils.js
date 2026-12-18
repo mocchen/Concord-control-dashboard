@@ -100,6 +100,23 @@ export function initialsFor(name) {
   return (words[0] ?? cleaned).replace(/\s+/g, '').slice(0, 2).toUpperCase();
 }
 
+const FLAG_EMOJI_PATTERN = /[\u{1F1E6}-\u{1F1FF}]{2}\uFE0F?/gu;
+
+/**
+ * Visible label for a node or group name. Node names often start with a flag
+ * emoji, which the UI already shows in its own flag badge; strip it from the
+ * text to avoid showing the flag twice.
+ */
+export function displayNameFor(name) {
+  const text = String(name ?? '');
+  if (!text) return '';
+  const cleaned = text
+    .replace(FLAG_EMOJI_PATTERN, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+  return cleaned || text;
+}
+
 const REGION_TERMS = [
   ['🇺🇸', ['united states', 'united-states', 'usa', 'america', 'american', 'us']],
   ['🇭🇰', ['hong kong', 'hongkong', 'hk']],
@@ -262,4 +279,25 @@ export function delay(ms, signal) {
 
 export function isAbortError(error) {
   return error?.name === 'AbortError' || error?.code === 20;
+}
+
+/**
+ * Proxy groups to display for the current outbound mode.
+ *
+ * The core's synthetic GLOBAL group only matters in global mode; put it first
+ * there so it is the primary place to pick the outbound for global traffic.
+ */
+export function visibleProxyGroups(proxies, mode = 'rule') {
+  const groups = Object.values(proxies ?? {}).filter((proxy) =>
+    Array.isArray(proxy?.all),
+  );
+  const global = groups.find((group) => group.name === 'GLOBAL');
+  const visible = groups.filter((group) => !group.hidden);
+  const regular = visible.filter((group) => group.name !== 'GLOBAL');
+  // Cores mark the built-in GLOBAL group as hidden; show it anyway in global
+  // mode because it is the group that actually controls global traffic.
+  if (String(mode ?? '').toLowerCase() === 'global' && global) {
+    return [global, ...regular];
+  }
+  return regular.length > 0 ? regular : visible;
 }

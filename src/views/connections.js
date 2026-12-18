@@ -1,8 +1,9 @@
 import { icon } from '../icons.js';
+import { flagIconElement } from '../flag-icon.js';
 import { confirmDialog, emptyState, h, setButtonBusy, toast } from '../ui.js';
 import {
   delay,
-  flagForName,
+  displayNameFor,
   formatBytes,
   formatNumber,
   isAbortError,
@@ -144,7 +145,10 @@ export function renderConnections(container, ctx) {
     const destination = metadata.destinationIP || '';
     const chains = connection?.chains ?? [];
     const exit = chains[0] || 'DIRECT';
-    const flag = flagForName(exit);
+    const chainLabel = (chains.length > 0 ? chains : ['DIRECT'])
+      .map(displayNameFor)
+      .join(' → ');
+    const flagIcon = flagIconElement(exit, { className: 'conn-flag' });
     const ruleText = ruleOf(connection);
     const row = h('div', { class: 'conn-row conn-row-full' });
     const sourceCell = h('div', { class: 'conn-source' });
@@ -163,11 +167,11 @@ export function renderConnections(container, ctx) {
     }
 
     const chainCell = h('div', { class: 'conn-chain', title: chains.join(' → ') || 'DIRECT' });
-    if (flag) chainCell.append(h('span', { class: 'conn-flag', text: flag }));
+    if (flagIcon) chainCell.append(flagIcon);
     chainCell.append(
       h('span', {
         class: 'conn-chain-name',
-        text: chains.length > 0 ? chains.join(' → ') : 'DIRECT',
+        text: chainLabel,
       }),
     );
 

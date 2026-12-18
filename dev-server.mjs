@@ -129,6 +129,8 @@ proxies.GLOBAL = group('GLOBAL', 'Selector', 'Proxy', [
   'Streaming',
   'DIRECT',
 ], 'shield');
+// Match real cores, which mark the synthetic GLOBAL group as hidden.
+proxies.GLOBAL.hidden = true;
 
 const configs = {
   port: 0,

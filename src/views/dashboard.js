@@ -1,12 +1,13 @@
 import { icon } from '../icons.js';
 import { groupIconElement } from '../group-icon.js';
+import { flagIconElement } from '../flag-icon.js';
 import { emptyState, h, toast } from '../ui.js';
 import {
   apiDisplay,
   delay as wait,
   delayLabel,
   delayTone,
-  flagForName,
+  displayNameFor,
   formatBytes,
   formatNumber,
   formatSpeed,
@@ -15,21 +16,21 @@ import {
   lastDelay,
   qualityForDelay,
   sparklineSvg,
+  visibleProxyGroups,
 } from '../utils.js';
 
 const MODE_LABELS = { rule: '规则', global: '全局', direct: '直连' };
 
-function visibleGroups(proxies) {
-  const groups = Object.values(proxies ?? {}).filter(
-    (proxy) => Array.isArray(proxy?.all) && !proxy.hidden && proxy.name !== 'GLOBAL',
-  );
-  return groups.length > 0 ? groups : Object.values(proxies ?? {}).filter(
-    (proxy) => Array.isArray(proxy?.all) && !proxy.hidden,
-  );
+function visibleGroups(proxies, mode) {
+  return visibleProxyGroups(proxies, mode);
 }
 
-function primaryGroup(proxies) {
-  const groups = visibleGroups(proxies);
+function primaryGroup(proxies, mode) {
+  const groups = visibleGroups(proxies, mode);
+  if (String(mode ?? '').toLowerCase() === 'global') {
+    const global = groups.find((group) => group.name === 'GLOBAL');
+    if (global) return global;
+  }
   return (
     groups.find((group) => /proxy/i.test(group.name)) ||
     groups.find((group) => group.type === 'Selector') ||
@@ -294,16 +295,16 @@ export function renderDashboard(container, ctx) {
   }
 
   function renderStatusCard() {
-    const groups = visibleGroups(data.proxies);
-    const group = primaryGroup(data.proxies);
+    const mode = String(data.configs?.mode || 'rule').toLowerCase();
+    const groups = visibleGroups(data.proxies, mode);
+    const group = primaryGroup(data.proxies, mode);
     const nodeName = group?.now || '';
     const node = data.proxies[nodeName];
     const nodeDelay = lastDelay(node) ?? lastDelay(group);
     const quality = qualityForDelay(nodeDelay);
-    const mode = String(data.configs?.mode || 'rule').toLowerCase();
 
     if (nodeName) {
-      refs.node.textContent = nodeName;
+      refs.node.textContent = displayNameFor(nodeName);
       refs.node.title = nodeName;
     } else if (mode === 'direct') {
       refs.node.textContent = 'DIRECT';
@@ -312,7 +313,12 @@ export function renderDashboard(container, ctx) {
       refs.node.textContent = '核心已就绪';
       refs.node.title = '未选择代理组';
     }
-    refs.nodeAvatar.textContent = flagForName(nodeName) || initialsFor(nodeName || group?.name || mode);
+    const avatarFlag = flagIconElement(nodeName || group?.name || mode);
+    if (avatarFlag) {
+      refs.nodeAvatar.replaceChildren(avatarFlag);
+    } else {
+      refs.nodeAvatar.textContent = initialsFor(nodeName || group?.name || mode);
+    }
     refs.nodeAvatar.title = nodeName || group?.name || '';
 
     const badges = [];
@@ -395,7 +401,8 @@ export function renderDashboard(container, ctx) {
     const network = String(metadata.network || metadata.type || 'tcp').toUpperCase();
     const target = connectionTarget(connection);
     const exit = connectionExit(connection);
-    const flag = flagForName(exit);
+    const exitLabel = displayNameFor(exit);
+    const flagIcon = flagIconElement(exit, { className: 'conn-flag' });
     const row = h('div', { class: 'conn-row' });
     row.append(
       h(
@@ -408,8 +415,8 @@ export function renderDashboard(container, ctx) {
       h(
         'div',
         { class: 'conn-exit', title: (connection?.chains ?? []).join(' → ') || 'DIRECT' },
-        flag ? h('span', { class: 'conn-flag', text: flag }) : null,
-        h('span', { class: 'conn-exit-name', text: exit }),
+        flagIcon,
+        h('span', { class: 'conn-exit-name', text: exitLabel }),
       ),
       h('div', { class: 'conn-mono', text: formatBytes(connection?.download) }),
       h('div', { class: 'conn-mono', text: formatBytes(connection?.upload) }),
@@ -451,7 +458,7 @@ export function renderDashboard(container, ctx) {
   }
 
   function renderGroups() {
-    const groups = visibleGroups(data.proxies);
+    const groups = visibleGroups(data.proxies, data.configs?.mode);
     refs.groupCount.textContent = formatNumber(groups.length);
     if (groups.length === 0) {
       refs.groups.replaceChildren(
@@ -462,7 +469,7 @@ export function renderDashboard(container, ctx) {
     refs.groups.replaceChildren(
       ...groups.slice(0, 4).map((group) => {
         const now = group.now || '—';
-        const flag = flagForName(now);
+        const nowLabel = group.now ? displayNameFor(group.now) : now;
         const row = h('button', {
           class: 'group-row',
           type: 'button',
@@ -478,8 +485,8 @@ export function renderDashboard(container, ctx) {
             h(
               'span',
               { class: 'group-now' },
-              flag ? h('span', { class: 'group-flag', text: flag }) : null,
-              h('span', { text: now }),
+              flagIconElement(now, { className: 'group-flag' }),
+              h('span', { text: nowLabel }),
             ),
           ),
           h('span', { class: 'group-chevron', html: icon('chevronRight', 16) }),
@@ -664,6 +671,8 @@ export function renderDashboard(container, ctx) {
         await ctx.api.patchConfigs({ mode });
         data.configs = { ...(data.configs ?? {}), mode };
         renderStatic();
+        // Re-read proxies so a core-created GLOBAL group appears immediately.
+        loadStatic();
       } catch (error) {
         data.configs = { ...(data.configs ?? {}), mode: previous };
         toast(error?.message || '无法切换出站模式。', 'error');
