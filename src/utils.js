@@ -1,0 +1,265 @@
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+const DEFAULT_TEST_URL = 'https://www.gstatic.com/generate_204';
+
+export { DEFAULT_TEST_URL };
+
+export function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, Number(value) || 0));
+}
+
+export function pad2(value) {
+  return String(Math.trunc(Math.abs(Number(value) || 0))).padStart(2, '0');
+}
+
+export function formatBytes(value) {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const exponent = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    BYTE_UNITS.length - 1,
+  );
+  const scaled = bytes / 1024 ** exponent;
+  const decimals = exponent === 0 ? 0 : 1;
+  const text = scaled
+    .toFixed(decimals)
+    .replace(/\.0$/, '');
+  return `${text} ${BYTE_UNITS[exponent]}`;
+}
+
+export function formatSpeed(value) {
+  return `${formatBytes(value)}/s`;
+}
+
+export function formatNumber(value) {
+  return new Intl.NumberFormat('en-US').format(Math.round(Number(value) || 0));
+}
+
+export function formatDuration(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  return hours > 0
+    ? `${pad2(hours)}:${pad2(minutes)}:${pad2(secs)}`
+    : `${pad2(minutes)}:${pad2(secs)}`;
+}
+
+export function formatClock(date = new Date()) {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+}
+
+export function titleCase(value) {
+  const text = String(value ?? '');
+  if (!text) return '';
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+export function truncate(text, max) {
+  const value = String(text ?? '');
+  if (value.length <= max) return value;
+  return `${value.slice(0, Math.max(0, max - 1))}…`;
+}
+
+export function normalizeApiBase(input) {
+  let value = String(input ?? '').trim();
+  if (!value) throw new Error('请输入 Clash API 地址。');
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) value = `http://${value}`;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('请输入有效的 http:// 或 https:// 地址。');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('仅支持 http:// 和 https:// 地址。');
+  }
+  const path = url.pathname.replace(/\/+$/, '');
+  return `${url.protocol}//${url.host}${path}`;
+}
+
+export function apiDisplay(base) {
+  try {
+    const url = new URL(base);
+    const path = url.pathname === '/' ? '' : url.pathname;
+    return `${url.host}${path}`;
+  } catch {
+    return String(base ?? '');
+  }
+}
+
+export function initialsFor(name) {
+  const cleaned = String(name ?? '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  if (!cleaned) return '?';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  const words = parts.filter((part) => /\p{L}/u.test(part));
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return (words[0] ?? cleaned).replace(/\s+/g, '').slice(0, 2).toUpperCase();
+}
+
+const REGION_TERMS = [
+  ['🇺🇸', ['united states', 'united-states', 'usa', 'america', 'american', 'us']],
+  ['🇭🇰', ['hong kong', 'hongkong', 'hk']],
+  ['🇸🇬', ['singapore', 'sg']],
+  ['🇯🇵', ['japan', 'jp']],
+  ['🇹🇼', ['taiwan', 'tw']],
+  ['🇰🇷', ['south korea', 'korea', 'kr']],
+  ['🇬🇧', ['united kingdom', 'england', 'britain', 'uk', 'gb']],
+  ['🇩🇪', ['germany', 'de']],
+  ['🇫🇷', ['france', 'fr']],
+  ['🇳🇱', ['netherlands', 'holland', 'nl']],
+  ['🇨🇦', ['canada', 'ca']],
+  ['🇦🇺', ['australia', 'au']],
+  ['🇳🇿', ['new zealand', 'nz']],
+  ['🇷🇺', ['russia', 'ru']],
+  ['🇹🇷', ['turkey', 'turkiye', 'tr']],
+  ['🇮🇳', ['india']],
+  ['🇮🇩', ['indonesia']],
+  ['🇲🇾', ['malaysia']],
+  ['🇵🇭', ['philippines']],
+  ['🇹🇭', ['thailand']],
+  ['🇻🇳', ['vietnam']],
+  ['🇧🇷', ['brazil', 'br']],
+  ['🇦🇷', ['argentina', 'ar']],
+  ['🇲🇽', ['mexico', 'mx']],
+  ['🇪🇸', ['spain', 'es']],
+  ['🇮🇹', ['italy']],
+  ['🇸🇪', ['sweden', 'se']],
+  ['🇫🇮', ['finland', 'fi']],
+  ['🇵🇱', ['poland', 'pl']],
+  ['🇨🇭', ['switzerland', 'ch']],
+  ['🇦🇪', ['united arab emirates', 'uae']],
+  ['🇿🇦', ['south africa', 'za']],
+  ['🇮🇪', ['ireland', 'ie']],
+  ['🇮🇸', ['iceland', 'is']],
+  ['🇳🇴', ['norway', 'no']],
+  ['🇩🇰', ['denmark', 'dk']],
+  ['🇨🇿', ['czech', 'cz']],
+  ['🇦🇹', ['austria']],
+  ['🇧🇪', ['belgium', 'be']],
+  ['🇵🇹', ['portugal', 'pt']],
+  ['🇬🇷', ['greece', 'gr']],
+  ['🇮🇱', ['israel', 'il']],
+  ['🇸🇦', ['saudi arabia', 'saudi']],
+];
+
+const ESCAPE_PATTERN = /[.*+?^${}()|[\]\\]/g;
+
+const FLAG_PATTERNS = REGION_TERMS.map(([flag, terms]) => {
+  const alternatives = terms
+    .map((term) => term.replace(ESCAPE_PATTERN, '\\$&'))
+    .join('|');
+  return {
+    flag,
+    re: new RegExp(`(?:^|[^a-z])(?:${alternatives})(?![a-z])`, 'i'),
+  };
+});
+
+export function flagForName(name) {
+  const text = String(name ?? '');
+  const explicit = text.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u);
+  if (explicit) return explicit[0];
+  for (const entry of FLAG_PATTERNS) {
+    if (entry.re.test(text)) return entry.flag;
+  }
+  return null;
+}
+
+export function lastDelay(proxy) {
+  if (!proxy || !Array.isArray(proxy.history) || proxy.history.length === 0) {
+    return null;
+  }
+  const result = Number(proxy.history[proxy.history.length - 1]?.delay);
+  return Number.isFinite(result) ? result : null;
+}
+
+export function qualityForDelay(delay) {
+  if (delay === null || delay === undefined) {
+    return { label: '未测速', tone: 'none' };
+  }
+  if (!(Number(delay) > 0)) {
+    return { label: '超时', tone: 'bad' };
+  }
+  if (delay <= 80) return { label: '极快', tone: 'good' };
+  if (delay <= 150) return { label: '良好', tone: 'good' };
+  if (delay <= 300) return { label: '一般', tone: 'warn' };
+  return { label: '较慢', tone: 'bad' };
+}
+
+export function delayLabel(delay) {
+  if (delay === null || delay === undefined) return '—';
+  if (!(Number(delay) > 0)) return '超时';
+  return `${Math.round(Number(delay))} ms`;
+}
+
+export function delayTone(delay) {
+  if (delay === null || delay === undefined) return 'none';
+  if (!(Number(delay) > 0)) return 'bad';
+  if (delay <= 150) return 'good';
+  if (delay <= 300) return 'warn';
+  return 'bad';
+}
+
+function smoothPath(points) {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M${points[0].x},${points[0].y}`;
+  let path = `M${points[0].x},${points[0].y}`;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const p0 = points[index - 1] ?? points[index];
+    const p1 = points[index];
+    const p2 = points[index + 1];
+    const p3 = points[index + 2] ?? p2;
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    path += ` C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`;
+  }
+  return path;
+}
+
+export function sparklineSvg(values, tone = 'down') {
+  const width = 160;
+  const height = 48;
+  const pad = 4;
+  const data = (Array.isArray(values) ? values : [])
+    .slice(-60)
+    .map((value) => Math.max(0, Number(value) || 0));
+  const padded = data.length === 0 ? [0, 0] : data.length === 1 ? [data[0], data[0]] : data;
+  const max = Math.max(1, ...padded);
+  const points = padded.map((value, index) => ({
+    x: (index / (padded.length - 1)) * width,
+    y: height - pad - (value / max) * (height - pad * 2),
+  }));
+  const line = smoothPath(points);
+  const area = `${line} L${width},${height} L0,${height} Z`;
+  return `<svg class="sparkline ${tone}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area" d="${area}"/><path class="spark-line" d="${line}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+export function delay(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(finish, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export function isAbortError(error) {
+  return error?.name === 'AbortError' || error?.code === 20;
+}

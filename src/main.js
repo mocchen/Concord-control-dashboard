@@ -1,0 +1,601 @@
+import { ClashApi, ApiError } from './api.js';
+import { brandMark, icon } from './icons.js';
+import {
+  apiDisplay,
+  isAbortError,
+  normalizeApiBase,
+} from './utils.js';
+import {
+  confirmDialog,
+  h,
+  openModal,
+  setButtonBusy,
+  toast,
+} from './ui.js';
+import { renderDashboard } from './views/dashboard.js';
+import { renderProxies } from './views/proxies.js';
+import { renderConnections } from './views/connections.js';
+import { renderLogs } from './views/logs.js';
+import { renderTools } from './views/tools.js';
+
+const KEYS = {
+  api: 'concord.dashboard.api',
+  secret: 'concord.dashboard.secret',
+  remember: 'concord.dashboard.remember',
+  theme: 'concord.dashboard.theme',
+  sidebar: 'concord.dashboard.sidebar',
+};
+
+const ROUTES = [
+  { id: 'dashboard', label: '仪表盘', icon: 'dashboard', render: renderDashboard },
+  { id: 'proxies', label: '代理', icon: 'globe', render: renderProxies },
+  { id: 'connections', label: '连接', icon: 'connections', render: renderConnections },
+  { id: 'logs', label: '日志', icon: 'logs', render: renderLogs },
+  { id: 'tools', label: '工具', icon: 'tools', render: renderTools },
+];
+
+const mediaTheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+function storedSecret() {
+  return (
+    localStorage.getItem(KEYS.secret) ??
+    sessionStorage.getItem(KEYS.secret) ??
+    ''
+  );
+}
+
+const state = {
+  route: readRoute().id,
+  apiBase: localStorage.getItem(KEYS.api) ?? '',
+  secret: storedSecret(),
+  remember: localStorage.getItem(KEYS.remember) !== '0',
+  themeMode: localStorage.getItem(KEYS.theme) ?? 'system',
+  sidebarCollapsed: localStorage.getItem(KEYS.sidebar) === '1',
+  online: null,
+  api: null,
+  version: null,
+  cleanup: null,
+  healthTimer: null,
+  healthBusy: false,
+};
+
+const els = {};
+
+function readRoute() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [path] = raw.split('?');
+  return ROUTES.find((route) => route.id === path) ?? ROUTES[0];
+}
+
+function routeById(id) {
+  return ROUTES.find((route) => route.id === id) ?? ROUTES[0];
+}
+
+function navMarkup(mobile = false) {
+  return ROUTES.map(
+    (route) => `
+      <button
+        type="button"
+        class="${mobile ? 'mobile-nav-item' : 'nav-item'}"
+        data-route="${route.id}"
+        title="${route.label}"
+      >
+        <span class="${mobile ? 'mobile-nav-icon' : 'nav-icon'}">${icon(route.icon, mobile ? 21 : 20)}</span>
+        <span class="${mobile ? 'mobile-nav-label' : 'nav-label'}">${route.label}</span>
+      </button>`,
+  ).join('');
+}
+
+function shellMarkup() {
+  return `
+    <div class="app-shell" id="app-shell">
+      <aside class="sidebar" id="sidebar" aria-label="侧边栏">
+        <div class="brand-row">
+          <div class="brand">
+            <span class="brand-mark">${brandMark(36)}</span>
+            <div class="brand-copy">
+              <div class="brand-name">Concord</div>
+              <div class="brand-sub">控制面板</div>
+            </div>
+          </div>
+          <button class="icon-btn subtle compact" id="sidebar-toggle" type="button" aria-label="收起侧边栏" title="收起侧边栏">
+            ${icon('panelLeft', 18)}
+          </button>
+        </div>
+        <nav class="nav" id="nav" aria-label="主导航"></nav>
+        <div class="sidebar-foot">
+          <button class="api-card" id="api-card" type="button" title="连接设置">
+            <span class="api-card-top">
+              <span class="status-dot" id="side-dot"></span>
+              <span class="api-card-status" id="side-status">连接中</span>
+              ${icon('sliders', 15)}
+            </span>
+            <span class="api-card-url" id="side-url">—</span>
+            <span class="api-card-hint">Clash API</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="main">
+        <header class="page-head">
+          <div class="page-heading">
+            <h1 class="page-title" id="page-title">仪表盘</h1>
+          </div>
+          <div class="page-actions">
+            <button class="status-pill" id="status-pill" type="button" title="连接设置">
+              <span class="status-dot"></span>
+              <span id="status-text">连接中</span>
+            </button>
+            <button class="icon-btn" id="theme-btn" type="button" aria-label="切换主题"></button>
+          </div>
+        </header>
+        <main class="view" id="view"></main>
+      </div>
+
+      <nav class="mobile-nav" id="mobile-nav" aria-label="主导航"></nav>
+    </div>`;
+}
+
+function cacheElements() {
+  els.shell = document.getElementById('app-shell');
+  els.sidebar = document.getElementById('sidebar');
+  els.nav = document.getElementById('nav');
+  els.mobileNav = document.getElementById('mobile-nav');
+  els.sidebarToggle = document.getElementById('sidebar-toggle');
+  els.apiCard = document.getElementById('api-card');
+  els.sideDot = document.getElementById('side-dot');
+  els.sideStatus = document.getElementById('side-status');
+  els.sideUrl = document.getElementById('side-url');
+  els.pageTitle = document.getElementById('page-title');
+  els.view = document.getElementById('view');
+  els.statusPill = document.getElementById('status-pill');
+  els.statusDot = els.statusPill.querySelector('.status-dot');
+  els.statusText = document.getElementById('status-text');
+  els.themeBtn = document.getElementById('theme-btn');
+}
+
+function bindEvents() {
+  const onNavClick = (event) => {
+    const button = event.target.closest('[data-route]');
+    if (button) navigate(button.dataset.route);
+  };
+  els.nav.addEventListener('click', onNavClick);
+  els.mobileNav.addEventListener('click', onNavClick);
+  window.addEventListener('hashchange', onHashChange);
+  els.sidebarToggle.addEventListener('click', () => {
+    state.sidebarCollapsed = !state.sidebarCollapsed;
+    localStorage.setItem(KEYS.sidebar, state.sidebarCollapsed ? '1' : '0');
+    renderSidebarState();
+  });
+  els.apiCard.addEventListener('click', () => openConnectionModal());
+  els.statusPill.addEventListener('click', () => openConnectionModal());
+  els.themeBtn.addEventListener('click', toggleTheme);
+  mediaTheme.addEventListener('change', () => {
+    if (state.themeMode === 'system') applyTheme();
+  });
+}
+
+function renderNav() {
+  els.nav.innerHTML = navMarkup(false);
+  els.mobileNav.innerHTML = navMarkup(true);
+  renderNavActive();
+}
+
+function renderNavActive() {
+  for (const button of document.querySelectorAll('[data-route]')) {
+    const active = button.dataset.route === state.route;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+}
+
+function renderSidebarState() {
+  els.sidebar.classList.toggle('collapsed', state.sidebarCollapsed);
+  els.sidebarToggle.setAttribute(
+    'aria-label',
+    state.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏',
+  );
+  els.sidebarToggle.title = state.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏';
+}
+
+function renderStatus() {
+  let label;
+  if (!state.api) label = '未连接';
+  else if (state.online === true) label = '已连接';
+  else if (state.online === false) label = '离线';
+  else label = '连接中';
+  const offline = state.online === false;
+  const connected = Boolean(state.api) && state.online === true;
+
+  els.statusText.textContent = label;
+  els.sideStatus.textContent = label;
+  els.statusPill.classList.toggle('offline', offline);
+  els.statusPill.classList.toggle('online', connected);
+  els.statusPill.title = state.apiBase
+    ? `${apiDisplay(state.apiBase)} — 点击修改连接`
+    : '连接到 Concord';
+  els.apiCard.classList.toggle('offline', offline);
+  els.sideDot.classList.toggle('online', connected);
+  els.sideDot.classList.toggle('offline', offline);
+  els.sideUrl.textContent = state.apiBase ? apiDisplay(state.apiBase) : '—';
+}
+
+function updateApiCard() {
+  renderStatus();
+}
+
+function setOnline(value) {
+  state.online = value;
+  renderStatus();
+}
+
+function navigate(id) {
+  const route = routeById(id);
+  if (route.id === state.route) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  location.hash = `#/${route.id}`;
+}
+
+function onHashChange() {
+  const route = readRoute();
+  if (route.id === state.route) return;
+  state.route = route.id;
+  renderNavActive();
+  mountView();
+  window.scrollTo({ top: 0 });
+}
+
+function persistConnection(apiBase, secret, remember) {
+  localStorage.setItem(KEYS.api, apiBase);
+  localStorage.setItem(KEYS.remember, remember ? '1' : '0');
+  if (remember) {
+    localStorage.setItem(KEYS.secret, secret);
+    sessionStorage.removeItem(KEYS.secret);
+  } else {
+    localStorage.removeItem(KEYS.secret);
+    sessionStorage.setItem(KEYS.secret, secret);
+  }
+}
+
+async function checkHealth({ timeout = 8000 } = {}) {
+  if (!state.api) return false;
+  try {
+    const version = await state.api.version({ timeout });
+    state.version = version;
+    setOnline(true);
+    return true;
+  } catch (error) {
+    if (!isAbortError(error)) setOnline(false);
+    return false;
+  }
+}
+
+async function runHealthCheck() {
+  if (state.healthBusy || !state.api) return;
+  state.healthBusy = true;
+  const wasOnline = state.online;
+  try {
+    const ok = await checkHealth({ timeout: 9000 });
+    if (ok && wasOnline === false && !document.querySelector('.modal-backdrop')) {
+      toast('已重新连接到 Concord。', 'success');
+      mountView();
+    }
+  } finally {
+    state.healthBusy = false;
+  }
+}
+
+function applyTheme() {
+  const resolved =
+    state.themeMode === 'system'
+      ? mediaTheme.matches
+        ? 'dark'
+        : 'light'
+      : state.themeMode;
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.dataset.themeMode = state.themeMode;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = resolved === 'dark' ? '#0c0d10' : '#f3f5f9';
+  els.themeBtn.innerHTML = icon(resolved === 'dark' ? 'sun' : 'moon', 20);
+  els.themeBtn.title =
+    resolved === 'dark' ? '切换到浅色主题' : '切换到深色主题';
+  els.themeBtn.setAttribute(
+    'aria-label',
+    resolved === 'dark' ? '切换到浅色主题' : '切换到深色主题',
+  );
+}
+
+function setThemeMode(mode) {
+  if (!['system', 'light', 'dark'].includes(mode)) return;
+  state.themeMode = mode;
+  localStorage.setItem(KEYS.theme, mode);
+  applyTheme();
+}
+
+function toggleTheme() {
+  const current = document.documentElement.dataset.theme;
+  setThemeMode(current === 'dark' ? 'light' : 'dark');
+  if (state.route === 'tools') mountView();
+}
+
+function connectionErrorMessage(error) {
+  if (error?.status === 401) return '认证失败，请检查 API 密钥。';
+  if (error instanceof ApiError && error.status === 0) {
+    return `${error.message} 请确认 Concord 已启用 external-controller。`;
+  }
+  return error?.message || '无法连接到核心。';
+}
+
+function field(label, control, hint = '') {
+  const wrapper = h('label', { class: 'field' });
+  wrapper.append(h('span', { class: 'field-label', text: label }), control);
+  if (hint) wrapper.append(h('span', { class: 'field-hint', text: hint }));
+  return wrapper;
+}
+
+function openConnectionModal({ firstRun = false } = {}) {
+  const apiInput = h('input', {
+    class: 'input',
+    id: 'connect-api',
+    name: 'api',
+    type: 'text',
+    inputmode: 'url',
+    autocomplete: 'off',
+    spellcheck: 'false',
+    placeholder: 'http://127.0.0.1:9090',
+    value: state.apiBase || 'http://127.0.0.1:9090',
+  });
+  const secretInput = h('input', {
+    class: 'input',
+    id: 'connect-secret',
+    name: 'secret',
+    type: 'password',
+    autocomplete: 'current-password',
+    placeholder: '可选密钥',
+    value: state.secret || '',
+  });
+  const rememberInput = h('input', {
+    type: 'checkbox',
+    name: 'remember',
+  });
+  rememberInput.checked = state.remember;
+  const remember = h(
+    'label',
+    { class: 'checkbox-row' },
+    rememberInput,
+    h('span', { text: '在此设备上记住该连接' }),
+  );
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const submit = h('button', {
+    class: 'btn primary connect-submit',
+    type: 'submit',
+    html: `${icon('bolt', 17)}<span>连接</span>`,
+  });
+  const cancel = h('button', {
+    class: 'btn ghost',
+    type: 'button',
+    text: '取消',
+  });
+  const actions = h('div', { class: 'modal-actions' });
+  if (!firstRun) actions.append(cancel);
+  actions.append(submit);
+
+  const form = h('form', { class: 'connect-form' });
+  form.append(
+    h('p', {
+      class: 'connect-intro',
+      text: '将面板连接到 Concord 的 Clash 兼容 API，通常填写配置中的 external-controller 和 secret。',
+    }),
+    field('API 地址', apiInput, '例如 http://127.0.0.1:9090'),
+    field('密钥', secretInput, '控制器未设置密钥时留空。'),
+    remember,
+    error,
+    actions,
+  );
+  const modal = openModal({
+    title: firstRun ? '欢迎使用 Concord 控制面板' : '连接',
+    content: form,
+    size: 'sm',
+    dismissible: !firstRun,
+  });
+  cancel.addEventListener('click', () => modal.close());
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    error.hidden = true;
+    error.textContent = '';
+    let base;
+    try {
+      base = normalizeApiBase(apiInput.value);
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+      apiInput.focus();
+      return;
+    }
+    const secret = secretInput.value;
+    const rememberValue = rememberInput.checked;
+    setButtonBusy(submit, true, '连接中…');
+    try {
+      const probe = new ClashApi({ baseUrl: base, secret });
+      const version = await probe.version({ timeout: 8000 });
+      state.apiBase = base;
+      state.secret = secret;
+      state.remember = rememberValue;
+      state.api = probe;
+      state.version = version;
+      persistConnection(base, secret, rememberValue);
+      setOnline(true);
+      updateApiCard();
+      modal.close();
+      mountView();
+      toast(
+        `已连接到 Concord${version?.version ? ` v${version.version}` : ''}。`,
+        'success',
+      );
+    } catch (problem) {
+      error.textContent = connectionErrorMessage(problem);
+      error.hidden = false;
+    } finally {
+      setButtonBusy(submit, false);
+    }
+  });
+}
+
+function renderDisconnected() {
+  const card = h('div', { class: 'connect-empty card' });
+  card.append(
+    h('div', { class: 'connect-empty-icon', html: icon('globe', 30) }),
+    h('h2', { text: '连接到 Concord' }),
+    h('p', {
+      text: '在核心中开启 Clash API，然后在这里填入地址。也可以通过 ?api=http://127.0.0.1:9090 传入地址。',
+    }),
+  );
+  const button = h('button', {
+    class: 'btn primary',
+    type: 'button',
+    html: `${icon('bolt', 17)}<span>设置连接</span>`,
+  });
+  button.addEventListener('click', () => openConnectionModal());
+  card.append(button);
+  els.view.replaceChildren(card);
+}
+
+const ctx = {
+  get api() {
+    return state.api;
+  },
+  get online() {
+    return state.online;
+  },
+  get settings() {
+    return { apiBase: state.apiBase, secret: state.secret };
+  },
+  get themeMode() {
+    return state.themeMode;
+  },
+  get version() {
+    return state.version;
+  },
+  get offline() {
+    return Boolean(state.api) && state.online === false;
+  },
+  navigate,
+  toast,
+  confirm: confirmDialog,
+  openConnection: () => openConnectionModal(),
+  setThemeMode,
+};
+
+function mountView() {
+  if (state.cleanup) {
+    try {
+      state.cleanup();
+    } catch {
+      // A view's cleanup is best effort; continue to the next route.
+    }
+    state.cleanup = null;
+  }
+  const route = routeById(state.route);
+  renderNavActive();
+  els.pageTitle.textContent = route.label;
+  document.title = `${route.label} · Concord 控制面板`;
+  els.view.replaceChildren();
+  els.view.classList.remove('view-enter');
+  // Restart the entry animation on each navigation.
+  void els.view.offsetWidth;
+  els.view.classList.add('view-enter');
+
+  if (!state.api) {
+    renderDisconnected();
+    return;
+  }
+  try {
+    const cleanup = route.render(els.view, ctx);
+    state.cleanup = typeof cleanup === 'function' ? cleanup : null;
+  } catch (problem) {
+    console.error(problem);
+    els.view.append(
+      h('div', { class: 'card error-card' }, h('h2', { text: '无法打开该页面' }), h('p', { text: String(problem?.message ?? problem) })),
+    );
+  }
+}
+
+async function boot() {
+  const params = new URLSearchParams(location.search);
+  const queryApi = params.get('api');
+  let base = queryApi || state.apiBase;
+  if (base) {
+    try {
+      base = normalizeApiBase(base);
+    } catch {
+      base = '';
+    }
+  }
+  state.apiBase = base;
+
+  if (state.apiBase) {
+    state.api = new ClashApi({ baseUrl: state.apiBase, secret: state.secret });
+    await checkHealth({ timeout: 8000 });
+  } else {
+    const candidates = [];
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      candidates.push(location.origin);
+    }
+    if (!candidates.includes('http://127.0.0.1:9090')) {
+      candidates.push('http://127.0.0.1:9090');
+    }
+    for (const candidate of candidates) {
+      const probe = new ClashApi({ baseUrl: candidate, secret: state.secret });
+      try {
+        const version = await probe.version({ timeout: 2500 });
+        state.apiBase = candidate;
+        state.api = probe;
+        state.version = version;
+        persistConnection(candidate, state.secret, state.remember);
+        setOnline(true);
+        break;
+      } catch {
+        // Try the next candidate.
+      }
+    }
+  }
+
+  updateApiCard();
+  mountView();
+  if (!state.api) {
+    renderStatus();
+    openConnectionModal({ firstRun: true });
+  } else if (state.online === false) {
+    toast('无法连接核心，请检查 API 地址和密钥。', 'error');
+  }
+  state.healthTimer = setInterval(runHealthCheck, 10_000);
+}
+
+async function start() {
+  const app = document.getElementById('app');
+  const queryTheme = new URLSearchParams(location.search).get('theme');
+  if (['system', 'light', 'dark'].includes(queryTheme)) {
+    state.themeMode = queryTheme;
+  }
+  app.innerHTML = shellMarkup();
+  cacheElements();
+  renderNav();
+  bindEvents();
+  renderSidebarState();
+  applyTheme();
+  renderStatus();
+  await boot();
+}
+
+start().catch((problem) => {
+  console.error(problem);
+  const app = document.getElementById('app');
+  if (app) {
+    app.innerHTML = `<div class="boot-screen"><div class="boot-mark"></div><p>${String(problem?.message ?? problem)}</p></div>`;
+  }
+});

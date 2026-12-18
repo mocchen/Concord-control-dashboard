@@ -1,0 +1,93 @@
+# Concord 控制面板
+
+一个独立的 Web 控制面板，用于连接 Concord 的 Clash 兼容外部控制器。视觉语言参考
+[FlClash](https://github.com/concord-net/FlClash)：柔和的分层表面、圆角卡片、紧凑侧边栏或移动端悬浮底栏、实时流量图表、代理组、连接和日志。
+
+项目没有前端构建步骤，也没有运行时依赖。界面只使用原生 ES modules 和 CSS，可以直接由任意静态文件服务器托管，后续也可以原样复制到核心的 UI 目录中。
+
+当前界面为中文。
+
+## 截图
+
+![Concord 控制面板浅色主题](screenshots/dashboard-light.png)
+
+![Concord 控制面板深色主题](screenshots/dashboard-dark.png)
+
+![手机上的 Concord 控制面板](screenshots/dashboard-mobile.png)
+
+以上截图通过 `node dev-server.mjs --mock` 生成，使用的是示例数据。
+
+## 预览
+
+```sh
+node dev-server.mjs --mock
+```
+
+打开 <http://127.0.0.1:8787>。Mock 模式会提供内存中的 Clash API 和示例流量、代理组、连接、规则及日志，因此不启动核心也能体验完整界面。
+
+使用 pnpm 时：
+
+```sh
+pnpm preview
+```
+
+## 连接 Concord
+
+先在独立运行的 Concord 配置中开启外部控制器，例如：
+
+```yaml
+external-controller: 127.0.0.1:9090
+secret: change-me
+log-level: info
+```
+
+然后启动面板服务：
+
+```sh
+node dev-server.mjs --port 8787
+```
+
+打开 <http://127.0.0.1:8787>，在连接弹窗中填写 API 地址和密钥。也可以用 `?api=http://127.0.0.1:9090` 传入地址；如果页面与 API 同源，会优先自动识别。`?theme=light`、`?theme=dark` 或 `?theme=system` 可以指定初始外观。
+
+API 地址保存在 `localStorage`。勾选“在此设备上记住该连接”时密钥保存在 `localStorage`，否则只保存在 `sessionStorage`。面板通过 `Authorization: Bearer …` 携带密钥，不会把密钥放进 API URL。
+
+## 页面
+
+- **仪表盘**：运行状态、当前节点、实时上传/下载速率与总量、出站模式、允许局域网、TUN、API 延迟、当前节点延迟、内存、最近连接和代理组快捷入口。
+- **代理**：代理组和节点列表、当前选择、组级或单节点延迟测试、搜索和收起。手动选择组可以点击切换，自动选择组为只读。代理组的 `icon` 支持内置图标名（如 `globe`、`bolt`）、emoji、`http(s)://` 地址、`data:image/...` URI、内联 SVG，以及 Dashboard 下的相对图片路径；图片加载失败时回退为组名首字母。
+- **连接**：实时连接列表、总流量计数、TCP/UDP 过滤、搜索、关闭单条连接和全部关闭。
+- **日志**：实时日志流、日志级别、搜索、暂停和清空。
+- **工具**：连接设置、主题模式、快捷操作（测试全部代理组、清空 DNS / Fake-IP 缓存、关闭全部连接、重载配置、检查核心版本）以及关于信息。
+
+布局会随窗口宽度自适应：宽屏使用完整侧边栏和多列卡片，中等宽度自动收起侧边栏文字，窄屏切换为悬浮底部导航和纵向卡片；连接表格也会在较窄窗口隐藏次要列。浅色主题使用蓝色强调色，深色主题使用 FlClash 深色界面中的暖橙色强调色。
+
+## API 接口
+
+面板使用 Concord 的 Clash 兼容 API：
+
+- `GET /version`、`GET/PATCH/PUT /configs`
+- `GET /proxies`、`PUT /proxies/:group`、`GET /proxies/:name/delay`、`GET /group/:name/delay`
+- `GET/DELETE /connections`、`DELETE /connections/:id`
+- `GET /traffic`、`GET /memory`、`GET /logs?level=…`，按换行分隔的 JSON 流读取
+- `POST /cache/dns/flush`、`POST /cache/fakeip/flush`
+
+Clash API 的普通 `GET /connections` 返回快照，因此连接列表每秒轮询一次。流量、内存和日志使用换行分隔的 `fetch` 流，所以需要支持 `ReadableStream` 的现代浏览器。
+
+## 开发
+
+```sh
+node --test tests/*.test.mjs
+node --check src/main.js
+node dev-server.mjs --mock
+```
+
+入口是 `index.html`；`src/main.js` 负责挂载外壳和哈希路由视图。`src/api.js` 封装 REST API 和流式接口，`src/ui.js` 提供 DOM、弹窗和提示工具，`src/views/` 包含五个页面。`dev-server.mjs` 中的 Mock API 只用于本地预览，不属于面板静态资源。
+
+## 安全提示
+
+这是本地或局域网管理界面，不应直接暴露到公网。核心的外部控制器应绑定到回环地址或可信局域网地址；只要能从回环之外访问，就必须设置密钥；如果需要对外暴露，请在反向代理上终止 TLS。不要把真实密钥提交到配置文件或查询字符串。
+
+## 许可证
+
+GPL-3.0-or-later，与 Concord 一致。布局和交互参考了
+[FlClash](https://github.com/concord-net/FlClash)，本目录中的代码为原创。
