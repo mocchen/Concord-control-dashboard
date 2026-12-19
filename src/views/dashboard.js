@@ -401,7 +401,6 @@ export function renderDashboard(container, ctx) {
   let staticLoading = false;
   let modeBusy = false;
   let allowBusy = false;
-  let tunBusy = false;
   let reportedFailure = false;
   let serviceDrawer = null;
   let groupDrawer = null;
@@ -834,10 +833,12 @@ export function renderDashboard(container, ctx) {
     refs.allowSub.textContent = allow ? '已开启' : '已关闭';
     refs.tunToggle.classList.toggle('on', tun);
     refs.tunToggle.setAttribute('aria-checked', String(tun));
-    refs.tunToggle.setAttribute('aria-label', tun ? '关闭 TUN' : '开启 TUN');
-    refs.tunSub.textContent = tun ? '已开启' : '已关闭';
-    refs.tunToggle.disabled = !configs?.tun;
-    refs.tunToggle.title = configs?.tun ? '切换当前 TUN 网卡' : '当前核心未报告 TUN 状态';
+    refs.tunToggle.setAttribute('aria-label', tun ? 'TUN 已开启，只读' : 'TUN 已关闭，只读');
+    refs.tunSub.textContent = `${tun ? '已开启' : '已关闭'} · 只读`;
+    refs.tunToggle.disabled = true;
+    refs.tunToggle.title = configs?.tun
+      ? 'TUN 由核心配置控制，不能在此切换'
+      : '当前核心未报告 TUN 状态';
     refs.allowToggle.disabled = !configs;
   }
 
@@ -1389,23 +1390,6 @@ export function renderDashboard(container, ctx) {
     } finally {
       allowBusy = false;
       refs.allowToggle.disabled = false;
-    }
-  });
-
-  refs.tunToggle.addEventListener('click', async () => {
-    if (tunBusy || !data.configs?.tun) return;
-    tunBusy = true;
-    const next = !Boolean(data.configs.tun.enable);
-    refs.tunToggle.disabled = true;
-    try {
-      await ctx.api.patchConfigs({ tun: { enable: next } });
-      data.configs = { ...data.configs, tun: { ...data.configs.tun, enable: next } };
-      renderStatic();
-    } catch (error) {
-      toast(error?.message || '无法切换 TUN。', 'error');
-    } finally {
-      tunBusy = false;
-      refs.tunToggle.disabled = false;
     }
   });
 
