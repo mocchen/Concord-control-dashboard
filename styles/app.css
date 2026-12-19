@@ -4028,14 +4028,34 @@ span.flag-icon {
     max-height: 360px;
   }
 
+  .connections-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .connections-card > .card-header,
+  .connections-card > .conn-tabs {
+    flex: none;
+  }
+
+  .connections-card .conn-table {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
   .connections-card .conn-head {
     display: none;
   }
 
   .connections-card .conn-rows {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    max-height: 280px;
+    min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
     padding-right: 4px;
@@ -4297,7 +4317,38 @@ span.flag-icon {
     height: 276px;
   }
 
-  .connections-card .conn-rows,
+  .connections-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .connections-card > .card-header,
+  .connections-card > .conn-tabs {
+    flex: none;
+  }
+
+  .connections-card .conn-table {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .connections-card .conn-rows {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+  }
+
+  .connections-card .conn-row {
+    flex: 0 0 auto;
+  }
+
   .groups-card .group-list {
     max-height: 188px;
     overflow-y: auto;
