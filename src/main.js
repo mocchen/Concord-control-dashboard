@@ -20,7 +20,7 @@ import {
   toast,
 } from './ui.js';
 import { renderDashboard } from './views/dashboard.js';
-import { renderProxies } from './views/proxies.js';
+import { renderProxies } from './views/proxies.js?v=20261220-8';
 import { renderConnections } from './views/connections.js';
 import { renderLogs } from './views/logs.js';
 import { renderTools } from './views/tools.js';

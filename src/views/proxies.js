@@ -127,7 +127,7 @@ export function renderProxies(container, ctx) {
 
   function latencyButton(name, groupName) {
     const key = `node:${name}`;
-    const busy = testing.has(key) || testing.has(`group:${groupName}`);
+    const busy = testing.has(key);
     const value = delayOf(name, proxies[name]);
     const button = h('button', {
       class: `delay-badge ${delayTone(value)}${busy ? ' is-testing' : ''}`,
@@ -382,16 +382,7 @@ export function renderProxies(container, ctx) {
     testing.add(key);
     render();
     try {
-      const target = proxies[nodeName];
-      if (Array.isArray(target?.all)) {
-        const result = await ctx.api.groupDelay(nodeName, { url });
-        for (const [name, value] of Object.entries(result)) {
-          const numeric = Number(value);
-          if (Number.isFinite(numeric)) delays[name] = numeric;
-        }
-      } else {
-        delays[nodeName] = await ctx.api.delay(nodeName, { url });
-      }
+      await probeNode(nodeName, url);
     } catch (error) {
       if (!destroyed) {
         if (!isAbortError(error)) {
@@ -405,20 +396,54 @@ export function renderProxies(container, ctx) {
     }
   }
 
+  async function probeNode(nodeName, url) {
+    const target = proxies[nodeName];
+    if (!target) return;
+    if (Array.isArray(target.all)) {
+      const result = await ctx.api.groupDelay(nodeName, { url });
+      for (const [name, value] of Object.entries(result)) {
+        const numeric = Number(value);
+        if (Number.isFinite(numeric)) delays[name] = numeric;
+      }
+    } else {
+      delays[nodeName] = await ctx.api.delay(nodeName, { url });
+    }
+  }
+
   async function testGroup(groupName) {
     const key = `group:${groupName}`;
     if (testing.has(key)) return;
     const group = proxies[groupName];
     const url = testUrlFor(group);
+    const members = Array.isArray(group?.all) ? group.all : [];
     testing.add(key);
+    const nodes = [];
+    for (const name of members) {
+      const nodeKey = `node:${name}`;
+      if (!proxies[name] || testing.has(nodeKey)) continue;
+      testing.add(nodeKey);
+      nodes.push(name);
+    }
     render();
+    let succeeded = 0;
     try {
-      const result = await ctx.api.groupDelay(groupName, { url });
-      for (const [name, value] of Object.entries(result)) {
-        const numeric = Number(value);
-        if (Number.isFinite(numeric)) delays[name] = numeric;
-      }
-      return true;
+      await Promise.all(
+        nodes.map(async (name) => {
+          const nodeKey = `node:${name}`;
+          try {
+            await probeNode(name, url);
+            succeeded += 1;
+          } catch (error) {
+            if (!isAbortError(error)) {
+              delays[name] = 0;
+            }
+          } finally {
+            testing.delete(nodeKey);
+            if (!destroyed) render();
+          }
+        }),
+      );
+      return members.length === 0 || nodes.length === 0 || succeeded > 0;
     } catch (error) {
       if (!destroyed && !isAbortError(error)) {
         toast(error?.message || `测试 ${groupName} 的延迟失败。`, 'error');
@@ -438,9 +463,10 @@ export function renderProxies(container, ctx) {
     let succeeded = 0;
     let failed = 0;
     try {
-      for (const group of groups) {
-        if (destroyed) return;
-        const ok = await testGroup(group.name);
+      const results = await Promise.all(
+        groups.map((group) => (destroyed ? false : testGroup(group.name))),
+      );
+      for (const ok of results) {
         if (ok) succeeded += 1;
         else failed += 1;
       }
