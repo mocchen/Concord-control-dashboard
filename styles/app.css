@@ -1127,14 +1127,20 @@ input:focus-visible,
 
 .service-name {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .service-value {
+  flex: none;
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .service-value.good {
@@ -4427,6 +4433,7 @@ span.flag-icon {
   }
 
   .service-card .service-row {
+    gap: 5px;
     padding: 1px 0;
     font-size: 10px;
   }

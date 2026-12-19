@@ -127,7 +127,7 @@ export function renderProxies(container, ctx) {
 
   function latencyButton(name, groupName) {
     const key = `node:${name}`;
-    const busy = testing.has(key);
+    const busy = testing.has(key) || testing.has(`group:${groupName}`);
     const value = delayOf(name, proxies[name]);
     const button = h('button', {
       class: `delay-badge ${delayTone(value)}${busy ? ' is-testing' : ''}`,
