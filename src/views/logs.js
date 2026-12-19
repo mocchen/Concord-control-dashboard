@@ -4,18 +4,28 @@ import { emptyState, h, toast } from '../ui.js';
 import {
   formatClock,
   isAbortError,
+  pad2,
 } from '../utils.js';
 
-const LEVELS = [
-  ['debug', '调试'],
-  ['info', '信息'],
-  ['warning', '警告'],
-  ['error', '错误'],
-];
-
 function levelLabel(type) {
-  const labels = { debug: '调试', info: '信息', warning: '警告', error: '错误' };
+  const labels = {
+    debug: '调试',
+    info: '信息',
+    warning: '警告',
+    warn: '警告',
+    error: '错误',
+    silent: '静默',
+  };
   return labels[type] || type;
+}
+
+function normalizeLevel(value) {
+  const level = String(value ?? 'info').toLowerCase();
+  if (level === 'warn') return 'warning';
+  if (['debug', 'info', 'warning', 'error', 'silent'].includes(level)) {
+    return level;
+  }
+  return 'info';
 }
 
 function toneOf(type) {
@@ -45,46 +55,52 @@ function matches(entry, query) {
 export function renderLogs(container, ctx) {
   container.innerHTML = `
     <div class="view-toolbar">
-      <div class="filter-chips" id="log-levels" role="group" aria-label="日志级别">
-        ${LEVELS.map(
-          ([value, label]) =>
-            `<button class="chip-btn${value === 'info' ? ' active' : ''}" type="button" data-level="${value}">${label}</button>`,
-        ).join('')}
-      </div>
+      <span class="tool-chip log-level-chip" id="log-level-chip" title="日志级别跟随核心配置 log-level">日志级别：读取中…</span>
       <label class="search-box">
         ${icon('search', 18)}
         <input id="log-search" type="search" placeholder="过滤日志输出" autocomplete="off" spellcheck="false">
       </label>
-      <button class="btn ghost" id="log-pause" type="button">${icon('pause', 16)}<span>暂停</span></button>
+      <button class="btn ghost" id="log-toggle" type="button" title="开启日志输出" aria-label="开启日志输出">${icon('play', 16)}<span>开启</span></button>
+      <button class="btn ghost" id="log-download" type="button">${icon('download', 16)}<span>下载日志</span></button>
       <button class="btn ghost" id="log-clear" type="button">${icon('trash', 16)}<span>清空</span></button>
     </div>
 
     <section class="card log-card">
       <div class="card-header">
         <div class="card-label">${icon('terminal', 16)} <span>日志</span></div>
-        <span class="log-status" id="log-status">正在连接…</span>
+        <span class="log-status" id="log-status">已关闭</span>
       </div>
       <div class="log-list" id="log-list">
-        <div class="loading-state"><span class="spinner"></span>等待日志输出…</div>
+        <div class="empty-state">
+          <div class="empty-title">日志已关闭</div>
+          <div class="empty-detail">点击上方“开启”按钮开始接收日志。</div>
+        </div>
       </div>
     </section>`;
 
   const refs = {
-    levels: container.querySelector('#log-levels'),
+    levelChip: container.querySelector('#log-level-chip'),
     search: container.querySelector('#log-search'),
-    pause: container.querySelector('#log-pause'),
+    toggle: container.querySelector('#log-toggle'),
+    download: container.querySelector('#log-download'),
     clear: container.querySelector('#log-clear'),
     status: container.querySelector('#log-status'),
     list: container.querySelector('#log-list'),
   };
 
   let destroyed = false;
-  let paused = false;
+  let enabled = false;
   let level = 'info';
+  let levelInitialized = false;
   let query = '';
   let stream = null;
   let failureReported = false;
   let entries = [];
+
+  function visibleEntries() {
+    const needle = query.trim().toLowerCase();
+    return entries.filter((entry) => matches(entry, needle));
+  }
 
   function nearBottom() {
     return refs.list.scrollHeight - refs.list.scrollTop - refs.list.clientHeight < 80;
@@ -106,18 +122,32 @@ export function renderLogs(container, ctx) {
   }
 
   function renderAll({ scroll = false } = {}) {
-    const needle = query.trim().toLowerCase();
-    const visible = entries.filter((entry) => matches(entry, needle));
+    const visible = visibleEntries();
     if (visible.length === 0) {
-      refs.list.replaceChildren(
-        emptyState(
-          'terminal',
-          entries.length === 0 ? '暂无日志' : '没有匹配的日志',
-          entries.length === 0
-            ? '核心输出日志后会显示在这里。'
-            : '请修改筛选条件或搜索词。',
-        ),
-      );
+      if (entries.length === 0) {
+        if (enabled) {
+          refs.list.replaceChildren(
+            h(
+              'div',
+              { class: 'loading-state' },
+              h('span', { class: 'spinner' }),
+              '等待日志输出…',
+            ),
+          );
+        } else {
+          refs.list.replaceChildren(
+            emptyState(
+              'terminal',
+              '日志已关闭',
+              '点击上方“开启”按钮开始接收日志。',
+            ),
+          );
+        }
+      } else {
+        refs.list.replaceChildren(
+          emptyState('search', '没有匹配的日志', '请修改筛选条件或搜索词。'),
+        );
+      }
       return;
     }
     const rows = visible.map(rowFor);
@@ -151,14 +181,14 @@ export function renderLogs(container, ctx) {
       `/logs?level=${encodeURIComponent(level)}`,
       {
         onOpen: () => {
-          if (!destroyed) statusText(paused ? '已暂停' : '实时', paused ? '' : 'live');
+          if (!destroyed) statusText(enabled ? '实时' : '已关闭', enabled ? 'live' : '');
         },
         onMessage: (message) => {
-          if (destroyed || paused) return;
+          if (destroyed || !enabled) return;
           appendEntry(normalize(message));
         },
         onError: (error) => {
-          if (destroyed || isAbortError(error)) return;
+          if (destroyed || !enabled || isAbortError(error)) return;
           if (!failureReported) {
             failureReported = true;
             toast(error?.message || '日志流已中断。', 'error');
@@ -173,45 +203,107 @@ export function renderLogs(container, ctx) {
     ).start();
   }
 
-  function setPaused(value) {
-    paused = value;
-    refs.pause.innerHTML = paused
-      ? `${icon('play', 16)}<span>继续</span>`
-      : `${icon('pause', 16)}<span>暂停</span>`;
-    refs.pause.classList.toggle('active', paused);
-    statusText(paused ? '已暂停' : '实时', paused ? '' : 'live');
+  function setEnabled(value) {
+    enabled = value;
+    refs.toggle.innerHTML = enabled
+      ? `${icon('pause', 16)}<span>关闭</span>`
+      : `${icon('play', 16)}<span>开启</span>`;
+    refs.toggle.title = enabled ? '关闭日志输出' : '开启日志输出';
+    refs.toggle.setAttribute('aria-label', enabled ? '关闭日志输出' : '开启日志输出');
+    if (enabled) {
+      startStream();
+    } else {
+      stream?.close();
+      stream = null;
+      statusText('已关闭');
+    }
+    renderAll();
   }
 
-  refs.levels.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-level]');
-    if (!button || button.dataset.level === level) return;
-    level = button.dataset.level;
-    for (const option of refs.levels.querySelectorAll('[data-level]')) {
-      option.classList.toggle('active', option === button);
+  async function loadLogLevel({ initial = false } = {}) {
+    try {
+      const configs = await ctx.api.configs({ timeout: 8000 });
+      if (destroyed) return;
+      const next = normalizeLevel(configs?.['log-level']);
+      const changed = !levelInitialized || next !== level;
+      level = next;
+      levelInitialized = true;
+      refs.levelChip.textContent = `日志级别：${levelLabel(level)}`;
+      if (changed) {
+        if (!initial && enabled) {
+          entries = [];
+          renderAll();
+        }
+        if (enabled) startStream();
+      }
+    } catch (error) {
+      if (destroyed || !initial) return;
+      if (!isAbortError(error)) {
+        refs.levelChip.textContent = `日志级别：${levelLabel(level)}（默认）`;
+      }
+      levelInitialized = true;
+      if (enabled) startStream();
     }
-    entries = [];
-    renderAll();
-    startStream();
-  });
+  }
+
+  function downloadLogs() {
+    const visible = visibleEntries();
+    if (visible.length === 0) {
+      toast('没有可下载的日志。', 'info');
+      return;
+    }
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+    const header = [
+      '# Concord 日志',
+      `# 导出时间：${now.toLocaleString()}`,
+      `# 日志级别：${levelLabel(level)}（核心配置）`,
+      `# 条数：${visible.length}`,
+      '',
+    ].join('\n');
+    const lines = visible.map(
+      (entry) =>
+        `[${formatClock(entry.time)}] [${levelLabel(entry.type)}] ${entry.payload}`,
+    );
+    const blob = new Blob([`${header}${lines.join('\n')}\n`], {
+      type: 'text/plain;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `concord-logs-${stamp}.log`;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`已下载 ${visible.length} 条日志。`, 'success', { duration: 2000 });
+  }
 
   refs.search.addEventListener('input', () => {
     query = refs.search.value;
     renderAll({ scroll: true });
   });
 
-  refs.pause.addEventListener('click', () => {
-    setPaused(!paused);
+  refs.toggle.addEventListener('click', () => {
+    setEnabled(!enabled);
   });
+
+  refs.download.addEventListener('click', downloadLogs);
 
   refs.clear.addEventListener('click', () => {
     entries = [];
     renderAll();
   });
 
-  startStream();
+  renderAll();
+  loadLogLevel({ initial: true });
+  const levelTimer = window.setInterval(() => {
+    if (!destroyed) loadLogLevel();
+  }, 30000);
 
   return () => {
     destroyed = true;
+    window.clearInterval(levelTimer);
     stream?.close();
   };
 }

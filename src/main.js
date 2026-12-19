@@ -24,6 +24,7 @@ const KEYS = {
   remember: 'concord.dashboard.remember',
   theme: 'concord.dashboard.theme',
   sidebar: 'concord.dashboard.sidebar',
+  testUrl: 'concord.dashboard.testUrl',
 };
 
 const ROUTES = [
@@ -51,6 +52,7 @@ const state = {
   remember: localStorage.getItem(KEYS.remember) !== '0',
   themeMode: localStorage.getItem(KEYS.theme) ?? 'system',
   sidebarCollapsed: localStorage.getItem(KEYS.sidebar) === '1',
+  testUrl: localStorage.getItem(KEYS.testUrl) ?? '',
   online: null,
   api: null,
   version: null,
@@ -478,6 +480,9 @@ const ctx = {
   get themeMode() {
     return state.themeMode;
   },
+  get testUrl() {
+    return state.testUrl;
+  },
   get version() {
     return state.version;
   },
@@ -489,6 +494,12 @@ const ctx = {
   confirm: confirmDialog,
   openConnection: () => openConnectionModal(),
   setThemeMode,
+  setTestUrl(value) {
+    const next = String(value ?? '').trim();
+    state.testUrl = next;
+    if (next) localStorage.setItem(KEYS.testUrl, next);
+    else localStorage.removeItem(KEYS.testUrl);
+  },
 };
 
 function mountView() {

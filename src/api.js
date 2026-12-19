@@ -209,6 +209,23 @@ export class ClashApi {
     });
   }
 
+  async updateGeo(options = {}) {
+    try {
+      return await this.request('/configs/geo', {
+        ...options,
+        method: 'POST',
+        body: { path: '', payload: '' },
+      });
+    } catch (error) {
+      if (error?.status !== 404) throw error;
+      return this.request('/upgrade/geo', {
+        ...options,
+        method: 'POST',
+        body: { path: '', payload: '' },
+      });
+    }
+  }
+
   async proxies(options) {
     const answer = await this.request('/proxies', options);
     return answer?.proxies ?? {};

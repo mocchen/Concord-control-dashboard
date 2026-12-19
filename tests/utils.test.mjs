@@ -11,7 +11,9 @@ import {
   formatSpeed,
   initialsFor,
   lastDelay,
+  maskIp,
   normalizeApiBase,
+  normalizeTestUrl,
   qualityForDelay,
   sparklineSvg,
   truncate,
@@ -35,6 +37,13 @@ test('durations use a compact clock shape', () => {
   assert.equal(formatDuration(-5), '00:00');
 });
 
+test('IP addresses are masked before display', () => {
+  assert.equal(maskIp('64.178.127.81'), '64.178.*.*');
+  assert.equal(maskIp('2001:db8:85a3::8a2e:370:7334'), '2001:db8:***');
+  assert.equal(maskIp(''), '');
+  assert.equal(maskIp('not-an-ip'), 'not-an-ip');
+});
+
 test('API addresses are normalised and displayed without credentials or scheme', () => {
   assert.equal(normalizeApiBase('127.0.0.1:9090'), 'http://127.0.0.1:9090');
   assert.equal(normalizeApiBase('http://127.0.0.1:9090/'), 'http://127.0.0.1:9090');
@@ -43,6 +52,24 @@ test('API addresses are normalised and displayed without credentials or scheme',
   assert.equal(apiDisplay('https://core.example/api'), 'core.example/api');
   assert.throws(() => normalizeApiBase('ftp://core.example'), /仅支持 http/);
   assert.throws(() => normalizeApiBase(''), /请输入 Clash API/);
+});
+
+test('custom test URLs are normalised and validated', () => {
+  assert.equal(normalizeTestUrl(''), '');
+  assert.equal(
+    normalizeTestUrl('  https://www.gstatic.com/generate_204  '),
+    'https://www.gstatic.com/generate_204',
+  );
+  assert.equal(
+    normalizeTestUrl('http://1.1.1.1/generate_204'),
+    'http://1.1.1.1/generate_204',
+  );
+  assert.equal(
+    normalizeTestUrl('www.gstatic.com/generate_204'),
+    'https://www.gstatic.com/generate_204',
+  );
+  assert.throws(() => normalizeTestUrl('ftp://1.1.1.1/generate_204'), /仅支持 http/);
+  assert.throws(() => normalizeTestUrl('not a url'), /有效的测速链接/);
 });
 
 test('region flags prefer explicit emoji and otherwise match common node names', () => {

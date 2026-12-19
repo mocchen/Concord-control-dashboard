@@ -147,7 +147,12 @@ const configs = {
   ipv6: true,
   'unified-delay': true,
   'tcp-concurrent': true,
-  'geo-auto-update': false,
+  'geox-url': {
+    mmdb: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb',
+    asn: 'https://github.com/xishang0128/geoip/releases/download/latest/GeoLite2-ASN.mmdb',
+    'geo-site': 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat',
+  },
+  'geo-auto-update': true,
   'geo-update-interval': 24,
   tun: {
     enable: false,
@@ -483,6 +488,11 @@ async function handleApi(req, res, url) {
     return true;
   }
   if (pathname === '/configs' && method === 'PUT') {
+    await readJson(req);
+    sendNoContent(res);
+    return true;
+  }
+  if (pathname === '/configs/geo' && method === 'POST') {
     await readJson(req);
     sendNoContent(res);
     return true;

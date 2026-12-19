@@ -5,7 +5,9 @@ import {
   delay,
   displayNameFor,
   formatBytes,
+  formatDuration,
   formatNumber,
+  formatSpeed,
   isAbortError,
 } from '../utils.js';
 
@@ -57,51 +59,183 @@ function connectionText(connection) {
     .toLowerCase();
 }
 
+function connectionStats(list) {
+  const now = Date.now();
+  let direct = 0;
+  let proxy = 0;
+  let reject = 0;
+  let timed = 0;
+  let totalDuration = 0;
+  let maxDuration = 0;
+  let totalTraffic = 0;
+  for (const connection of list) {
+    const exit = String(connection?.chains?.[0] || 'DIRECT').toUpperCase();
+    if (exit === 'REJECT' || exit === 'REJECT-DROP') reject += 1;
+    else if (['DIRECT', 'PASS', 'COMPATIBLE'].includes(exit)) direct += 1;
+    else proxy += 1;
+
+    const started = Date.parse(connection?.start || '');
+    if (Number.isFinite(started)) {
+      const seconds = Math.max(0, (now - started) / 1000);
+      timed += 1;
+      totalDuration += seconds;
+      maxDuration = Math.max(maxDuration, seconds);
+    }
+    totalTraffic +=
+      (Number(connection?.download) || 0) + (Number(connection?.upload) || 0);
+  }
+  return {
+    direct,
+    proxy,
+    reject,
+    timed,
+    avgDuration: timed > 0 ? totalDuration / timed : 0,
+    maxDuration,
+    avgTraffic: list.length > 0 ? totalTraffic / list.length : 0,
+  };
+}
+
+function hostEntries(list, sort) {
+  const map = new Map();
+  for (const connection of list) {
+    const metadata = connection?.metadata ?? {};
+    const host = metadata.host || metadata.destinationIP || '未知';
+    const exit = String(connection?.chains?.[0] || 'DIRECT');
+    const traffic =
+      (Number(connection?.download) || 0) + (Number(connection?.upload) || 0);
+    let entry = map.get(host);
+    if (!entry) {
+      entry = { host, count: 0, traffic: 0, exits: new Map() };
+      map.set(host, entry);
+    }
+    entry.count += 1;
+    entry.traffic += traffic;
+    entry.exits.set(exit, (entry.exits.get(exit) || 0) + 1);
+  }
+  const entries = [...map.values()];
+  if (sort === 'traffic') {
+    entries.sort(
+      (a, b) =>
+        b.traffic - a.traffic ||
+        b.count - a.count ||
+        a.host.localeCompare(b.host),
+    );
+  } else {
+    entries.sort(
+      (a, b) =>
+        b.count - a.count ||
+        b.traffic - a.traffic ||
+        a.host.localeCompare(b.host),
+    );
+  }
+  return entries;
+}
+
 export function renderConnections(container, ctx) {
   container.innerHTML = `
-    <div class="view-toolbar">
-      <label class="search-box">
-        ${icon('search', 18)}
-        <input id="conn-search" type="search" placeholder="搜索来源、目标、规则或链路" autocomplete="off" spellcheck="false">
-      </label>
-      <div class="filter-chips" id="conn-filters" role="group" aria-label="网络筛选">
-        <button class="chip-btn active" type="button" data-network="all">全部</button>
-        <button class="chip-btn" type="button" data-network="tcp">TCP</button>
-        <button class="chip-btn" type="button" data-network="udp">UDP</button>
-      </div>
-      <button class="btn ghost danger-text" id="conn-close-all" type="button" disabled>
-        ${icon('trash', 16)}<span>全部关闭</span>
-      </button>
-    </div>
-
-    <div class="stat-strip">
-      <div class="stat-chip"><span class="stat-label">活跃</span><span class="stat-value" id="conn-count">0</span></div>
-      <div class="stat-chip"><span class="stat-label">下载总量</span><span class="stat-value" id="conn-download-total">0 B</span></div>
-      <div class="stat-chip"><span class="stat-label">上传总量</span><span class="stat-value" id="conn-upload-total">0 B</span></div>
-      <div class="stat-chip"><span class="stat-label">内存</span><span class="stat-value" id="conn-memory">—</span></div>
-    </div>
-
-    <section class="card connections-full">
-      <div class="card-header">
-        <div class="card-label">${icon('connections', 16)} <span>实时连接</span></div>
-        <span class="conn-list-meta" id="conn-list-meta">加载中…</span>
-      </div>
-      <div class="conn-table conn-table-full">
-        <div class="conn-head conn-head-full">
-          <span>来源</span>
-          <span>目标</span>
-          <span>链路</span>
-          <span>规则</span>
-          <span>下载</span>
-          <span>上传</span>
-          <span>时长</span>
-          <span></span>
+    <div class="conn-layout">
+      <div class="conn-main">
+        <div class="view-toolbar">
+          <label class="search-box">
+            ${icon('search', 18)}
+            <input id="conn-search" type="search" placeholder="搜索来源、目标、规则或链路" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="filter-chips" id="conn-filters" role="group" aria-label="网络筛选">
+            <button class="chip-btn active" type="button" data-network="all">全部</button>
+            <button class="chip-btn" type="button" data-network="tcp">TCP</button>
+            <button class="chip-btn" type="button" data-network="udp">UDP</button>
+          </div>
+          <button class="btn ghost danger-text" id="conn-close-all" type="button" disabled>
+            ${icon('trash', 16)}<span>全部关闭</span>
+          </button>
         </div>
-        <div class="conn-rows" id="conn-rows">
-          <div class="loading-state"><span class="spinner"></span>正在加载连接…</div>
-        </div>
+
+        <section class="card connections-full">
+          <div class="card-header">
+            <div class="card-label">${icon('connections', 16)} <span>实时连接</span></div>
+            <div class="conn-list-tools">
+              <span class="conn-list-meta" id="conn-list-meta">加载中…</span>
+              <div class="conn-sort" id="conn-sort" role="group" aria-label="连接排序">
+                <button class="chip-btn active" type="button" data-conn-sort="default" title="按核心返回顺序">默认</button>
+                <button class="chip-btn" type="button" data-conn-sort="speed" title="按当前网速从高到低排序">按网速</button>
+              </div>
+            </div>
+          </div>
+          <div class="conn-rows" id="conn-rows">
+            <div class="loading-state"><span class="spinner"></span>正在加载连接…</div>
+          </div>
+        </section>
       </div>
-    </section>`;
+
+      <aside class="conn-side">
+        <section class="card conn-overview-card">
+          <div class="card-header">
+            <div class="card-label">${icon('activity', 16)} 连接概览</div>
+          </div>
+          <div class="conn-overview-grid">
+            <div class="conn-overview-item">
+              <span class="conn-overview-label">活跃连接</span>
+              <span class="conn-overview-value" id="conn-count">0</span>
+            </div>
+            <div class="conn-overview-item">
+              <span class="conn-overview-label">下载总量</span>
+              <span class="conn-overview-value" id="conn-download-total">0 B</span>
+            </div>
+            <div class="conn-overview-item">
+              <span class="conn-overview-label">上传总量</span>
+              <span class="conn-overview-value" id="conn-upload-total">0 B</span>
+            </div>
+            <div class="conn-overview-item">
+              <span class="conn-overview-label">内存</span>
+              <span class="conn-overview-value" id="conn-memory">—</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="conn-side-row">
+          <section class="card conn-insight-card">
+            <div class="card-header">
+              <div class="card-label">${icon('activity', 16)} 实时吞吐</div>
+            </div>
+            <div class="conn-rate-grid">
+              <div class="conn-rate-item"><span>上传</span><strong id="conn-up-rate">0 B/s</strong></div>
+              <div class="conn-rate-item"><span>下载</span><strong id="conn-down-rate">0 B/s</strong></div>
+            </div>
+            <div class="conn-rate-total">累计流量 <span id="conn-total-traffic">0 B</span></div>
+          </section>
+
+          <section class="card conn-insight-card">
+            <div class="card-header">
+              <div class="card-label">${icon('route', 16)} 分流与质量</div>
+            </div>
+            <div class="conn-split-row">
+              <span class="conn-split-item"><span class="conn-dot direct"></span>直连 <strong id="conn-direct-count">0</strong></span>
+              <span class="conn-split-item"><span class="conn-dot proxy"></span>代理 <strong id="conn-proxy-count">0</strong></span>
+              <span class="conn-split-item"><span class="conn-dot reject"></span>拦截 <strong id="conn-reject-count">0</strong></span>
+            </div>
+            <div class="conn-quality-grid">
+              <div><span>平均时长</span><strong id="conn-avg-duration">—</strong></div>
+              <div><span>最长连接</span><strong id="conn-max-duration">—</strong></div>
+              <div><span>平均流量</span><strong id="conn-avg-traffic">—</strong></div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card conn-insight-card conn-hosts-card">
+          <div class="card-header">
+            <div class="card-label">${icon('globe', 16)} 热点主机</div>
+            <div class="conn-host-sort" id="conn-host-sort" role="group" aria-label="热点主机排序">
+              <button class="chip-btn active" type="button" data-host-sort="count">按连接</button>
+              <button class="chip-btn" type="button" data-host-sort="traffic">按流量</button>
+            </div>
+          </div>
+          <div class="conn-host-head">
+            <span>主机</span><span>出口</span><span>连接</span><span>流量</span>
+          </div>
+          <div class="conn-host-list" id="conn-hosts"></div>
+        </section>
+      </aside>
+    </div>`;
 
   const refs = {
     search: container.querySelector('#conn-search'),
@@ -111,6 +245,18 @@ export function renderConnections(container, ctx) {
     downloadTotal: container.querySelector('#conn-download-total'),
     uploadTotal: container.querySelector('#conn-upload-total'),
     memory: container.querySelector('#conn-memory'),
+    upRate: container.querySelector('#conn-up-rate'),
+    downRate: container.querySelector('#conn-down-rate'),
+    totalTraffic: container.querySelector('#conn-total-traffic'),
+    directCount: container.querySelector('#conn-direct-count'),
+    proxyCount: container.querySelector('#conn-proxy-count'),
+    rejectCount: container.querySelector('#conn-reject-count'),
+    avgDuration: container.querySelector('#conn-avg-duration'),
+    maxDuration: container.querySelector('#conn-max-duration'),
+    avgTraffic: container.querySelector('#conn-avg-traffic'),
+    hosts: container.querySelector('#conn-hosts'),
+    hostSort: container.querySelector('#conn-host-sort'),
+    connSort: container.querySelector('#conn-sort'),
     listMeta: container.querySelector('#conn-list-meta'),
     rows: container.querySelector('#conn-rows'),
   };
@@ -120,8 +266,16 @@ export function renderConnections(container, ctx) {
   let uploadTotal = 0;
   let downloadTotal = 0;
   let memory = 0;
+  let upRate = 0;
+  let downRate = 0;
+  let lastSnapshot = null;
+  let previousConnections = new Map();
+  let previousConnectionsAt = 0;
+  let connectionRates = new Map();
   let search = '';
   let network = 'all';
+  let hostSort = 'count';
+  let connectionSort = 'default';
   let failureReported = false;
   let closingAll = false;
   const closing = new Set();
@@ -129,12 +283,25 @@ export function renderConnections(container, ctx) {
 
   function filtered() {
     const needle = search.trim().toLowerCase();
-    return connections.filter((connection) => {
+    const list = connections.filter((connection) => {
       const kind = String(connection?.metadata?.network || '').toLowerCase();
       if (network !== 'all' && kind !== network) return false;
       if (!needle) return true;
       return connectionText(connection).includes(needle);
     });
+    if (connectionSort === 'speed') {
+      list.sort((a, b) => {
+        const aRate = connectionRates.get(String(a.id))?.total || 0;
+        const bRate = connectionRates.get(String(b.id))?.total || 0;
+        if (bRate !== aRate) return bRate - aRate;
+        const aTraffic =
+          (Number(a.download) || 0) + (Number(a.upload) || 0);
+        const bTraffic =
+          (Number(b.download) || 0) + (Number(b.upload) || 0);
+        return bTraffic - aTraffic;
+      });
+    }
+    return list;
   }
 
   function renderRow(connection) {
@@ -150,33 +317,23 @@ export function renderConnections(container, ctx) {
       .join(' → ');
     const flagIcon = flagIconElement(exit, { className: 'conn-flag' });
     const ruleText = ruleOf(connection);
-    const row = h('div', { class: 'conn-row conn-row-full' });
-    const sourceCell = h('div', { class: 'conn-source' });
-    sourceCell.append(
-      h('span', { class: 'conn-app', text: source, title: metadata.processPath || source }),
-      h('span', { class: 'conn-proto', text: kind }),
-    );
-    if (metadata.sourceIP && metadata.process) {
-      sourceCell.append(h('span', { class: 'conn-sub', text: metadata.sourceIP }));
-    }
-
-    const targetCell = h('div', { class: 'conn-target', title: target });
-    targetCell.append(h('span', { class: 'conn-target-main', text: target }));
+    const sourcePort = metadata.sourcePort ? `:${metadata.sourcePort}` : '';
+    const sourceAddress = metadata.sourceIP
+      ? `${metadata.sourceIP}${sourcePort}`
+      : '';
+    const sourceDetail = [sourceAddress, metadata.inboundName]
+      .filter(Boolean)
+      .join(' · ');
+    const destinationPort = metadata.destinationPort
+      ? `:${metadata.destinationPort}`
+      : '';
+    const targetDetails = [];
     if (destination && destination !== metadata.host) {
-      targetCell.append(h('span', { class: 'conn-sub', text: destination }));
+      targetDetails.push(`${destination}${destinationPort}`);
     }
-
-    const chainCell = h('div', { class: 'conn-chain', title: chains.join(' → ') || 'DIRECT' });
-    if (flagIcon) chainCell.append(flagIcon);
-    chainCell.append(
-      h('span', {
-        class: 'conn-chain-name',
-        text: chainLabel,
-      }),
-    );
-
-    const ruleCell = h('div', { class: 'conn-rule', title: ruleText, text: ruleText });
-
+    if (metadata.sniffHost && metadata.sniffHost !== metadata.host) {
+      targetDetails.push(`SNI ${metadata.sniffHost}`);
+    }
     const closeButton = h('button', {
       class: 'icon-btn subtle compact conn-close',
       type: 'button',
@@ -189,17 +346,144 @@ export function renderConnections(container, ctx) {
         : icon('x', 16),
     });
 
+    const totalTraffic =
+      (Number(connection?.download) || 0) + (Number(connection?.upload) || 0);
+    const rate = connectionRates.get(String(connection.id));
+    const badgeText =
+      (String(source).replace(/^www\./i, '').trim()[0] || '?').toUpperCase();
+    const meta = [];
+    if (ruleText && ruleText !== '—') {
+      meta.push(
+        h('span', { class: 'conn-entry-rule', title: ruleText, text: ruleText }),
+      );
+    }
+    meta.push(
+      h('span', {
+        class: 'conn-entry-meta-item',
+        text: durationOf(connection),
+      }),
+    );
+    const exitNode = h('span', {
+      class: 'conn-entry-exit',
+      title: chains.join(' → ') || 'DIRECT',
+    });
+    if (flagIcon) exitNode.append(flagIcon);
+    exitNode.append(
+      h('span', {
+        class: 'conn-entry-exit-name',
+        text: displayNameFor(exit),
+      }),
+    );
+    meta.push(exitNode);
+    meta.push(
+      h('span', {
+        class: 'conn-entry-meta-item',
+        text: `${source} · ${kind}`,
+        title: metadata.processPath || source,
+      }),
+    );
+    const subParts = [];
+    if (sourceDetail) subParts.push(sourceDetail);
+    if (targetDetails.length > 0) subParts.push(targetDetails.join(' · '));
+    const subText = subParts.join(' · ');
+    const row = h('div', { class: 'conn-entry' });
     row.append(
-      sourceCell,
-      targetCell,
-      chainCell,
-      ruleCell,
-      h('div', { class: 'conn-mono', text: formatBytes(connection.download) }),
-      h('div', { class: 'conn-mono', text: formatBytes(connection.upload) }),
-      h('div', { class: 'conn-duration', text: durationOf(connection) }),
-      closeButton,
+      h('span', {
+        class: 'conn-entry-badge',
+        text: badgeText,
+        title: source,
+      }),
+      h(
+        'div',
+        { class: 'conn-entry-main' },
+        h('div', { class: 'conn-entry-target', text: target, title: target }),
+        h('div', { class: 'conn-entry-meta' }, ...meta),
+        subText
+          ? h('div', { class: 'conn-entry-sub', text: subText, title: subText })
+          : null,
+      ),
+      h(
+        'div',
+        { class: 'conn-entry-side' },
+        h(
+          'div',
+          { class: 'conn-entry-side-top' },
+          h('span', {
+            class: 'conn-entry-traffic',
+            text: formatBytes(totalTraffic),
+            title: `下载 ${formatBytes(connection.download)} / 上传 ${formatBytes(connection.upload)}`,
+          }),
+          closeButton,
+        ),
+        h('span', {
+          class: 'conn-entry-traffic-sub',
+          text: `↓ ${formatSpeed(rate?.download || 0)}  ↑ ${formatSpeed(rate?.upload || 0)}`,
+        }),
+      ),
     );
     return row;
+  }
+
+  function renderHosts() {
+    for (const button of refs.hostSort.querySelectorAll('[data-host-sort]')) {
+      button.classList.toggle('active', button.dataset.hostSort === hostSort);
+    }
+    const entries = hostEntries(connections, hostSort);
+    if (entries.length === 0) {
+      refs.hosts.replaceChildren(
+        h('div', { class: 'conn-host-empty', text: '暂无连接数据。' }),
+      );
+      return;
+    }
+    refs.hosts.replaceChildren(
+      ...entries.slice(0, 8).map((entry) => {
+        const exits = [...entry.exits.keys()];
+        const exitNode = exits.length === 1 ? exits[0] : '';
+        const exitCell = h('span', {
+          class: 'conn-host-exit',
+          title: exits.join(' / '),
+        });
+        if (exitNode) {
+          const flag = flagIconElement(exitNode, { className: 'conn-flag' });
+          if (flag) exitCell.append(flag);
+          exitCell.append(
+            h('span', {
+              class: 'conn-host-exit-name',
+              text: displayNameFor(exitNode),
+            }),
+          );
+        } else {
+          exitCell.append(
+            h('span', { class: 'conn-host-exit-name', text: '多个出口' }),
+          );
+        }
+        const label = entry.host.replace(/^www\./i, '').trim();
+        const badge = (label[0] || '?').toUpperCase();
+        return h(
+          'div',
+          { class: 'conn-host-row' },
+          h(
+            'span',
+            { class: 'conn-host-host' },
+            h('span', { class: 'conn-host-badge', text: badge }),
+            h('span', {
+              class: 'conn-host-name',
+              text: entry.host,
+              title: entry.host,
+            }),
+          ),
+          exitCell,
+          h('span', {
+            class: 'conn-host-count',
+            text: formatNumber(entry.count),
+          }),
+          h('span', {
+            class: 'conn-host-traffic',
+            text: formatBytes(entry.traffic),
+          }),
+        );
+      }),
+    );
   }
 
   function render() {
@@ -207,6 +491,26 @@ export function renderConnections(container, ctx) {
     refs.downloadTotal.textContent = formatBytes(downloadTotal);
     refs.uploadTotal.textContent = formatBytes(uploadTotal);
     refs.memory.textContent = memory > 0 ? formatBytes(memory) : '—';
+    refs.upRate.textContent = formatSpeed(upRate);
+    refs.downRate.textContent = formatSpeed(downRate);
+    refs.totalTraffic.textContent = formatBytes(uploadTotal + downloadTotal);
+    const stats = connectionStats(connections);
+    refs.directCount.textContent = formatNumber(stats.direct);
+    refs.proxyCount.textContent = formatNumber(stats.proxy);
+    refs.rejectCount.textContent = formatNumber(stats.reject);
+    refs.avgDuration.textContent =
+      stats.timed > 0 ? formatDuration(stats.avgDuration) : '—';
+    refs.maxDuration.textContent =
+      stats.timed > 0 ? formatDuration(stats.maxDuration) : '—';
+    refs.avgTraffic.textContent =
+      connections.length > 0 ? formatBytes(stats.avgTraffic) : '—';
+    renderHosts();
+    for (const button of refs.connSort.querySelectorAll('[data-conn-sort]')) {
+      button.classList.toggle(
+        'active',
+        button.dataset.connSort === connectionSort,
+      );
+    }
     refs.closeAll.disabled = connections.length === 0 || closingAll;
     const visible = filtered();
     refs.listMeta.textContent = `显示 ${formatNumber(visible.length)} 条 · 活跃 ${formatNumber(connections.length)} 条`;
@@ -291,6 +595,19 @@ export function renderConnections(container, ctx) {
     render();
   });
   refs.closeAll.addEventListener('click', () => closeAll());
+  refs.hostSort.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-host-sort]');
+    if (!button) return;
+    hostSort = button.dataset.hostSort === 'traffic' ? 'traffic' : 'count';
+    render();
+  });
+  refs.connSort.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-conn-sort]');
+    if (!button) return;
+    connectionSort =
+      button.dataset.connSort === 'speed' ? 'speed' : 'default';
+    render();
+  });
   refs.rows.addEventListener('click', (event) => {
     const button = event.target.closest('[data-close-id]');
     if (button) closeOne(button.dataset.closeId);
@@ -307,8 +624,57 @@ export function renderConnections(container, ctx) {
         });
         if (!destroyed && snapshot) {
           connections = Array.isArray(snapshot.connections) ? snapshot.connections : [];
-          uploadTotal = Number(snapshot.uploadTotal) || 0;
-          downloadTotal = Number(snapshot.downloadTotal) || 0;
+          const nextUploadTotal = Number(snapshot.uploadTotal) || 0;
+          const nextDownloadTotal = Number(snapshot.downloadTotal) || 0;
+          const now = Date.now();
+          const nextConnections = new Map();
+          const nextRates = new Map();
+          const connectionSeconds = previousConnectionsAt
+            ? (now - previousConnectionsAt) / 1000
+            : 0;
+          for (const connection of connections) {
+            const id = String(connection.id);
+            const download = Number(connection.download) || 0;
+            const upload = Number(connection.upload) || 0;
+            nextConnections.set(id, { download, upload });
+            if (connectionSeconds > 0) {
+              const previous = previousConnections.get(id);
+              if (previous) {
+                const downloadRate = Math.max(
+                  0,
+                  (download - previous.download) / connectionSeconds,
+                );
+                const uploadRate = Math.max(
+                  0,
+                  (upload - previous.upload) / connectionSeconds,
+                );
+                nextRates.set(id, {
+                  download: downloadRate,
+                  upload: uploadRate,
+                  total: downloadRate + uploadRate,
+                });
+              }
+            }
+          }
+          previousConnections = nextConnections;
+          previousConnectionsAt = now;
+          connectionRates = nextRates;
+          if (lastSnapshot) {
+            const seconds = (now - lastSnapshot.time) / 1000;
+            if (seconds > 0) {
+              const uploadDelta = nextUploadTotal - lastSnapshot.upload;
+              const downloadDelta = nextDownloadTotal - lastSnapshot.download;
+              upRate = uploadDelta >= 0 ? uploadDelta / seconds : 0;
+              downRate = downloadDelta >= 0 ? downloadDelta / seconds : 0;
+            }
+          }
+          lastSnapshot = {
+            upload: nextUploadTotal,
+            download: nextDownloadTotal,
+            time: now,
+          };
+          uploadTotal = nextUploadTotal;
+          downloadTotal = nextDownloadTotal;
           memory = Number(snapshot.memory) || 0;
           failureReported = false;
           render();

@@ -7,8 +7,30 @@ import {
 } from '../ui.js';
 import {
   apiDisplay,
+  DEFAULT_TEST_URL,
   isAbortError,
+  normalizeTestUrl,
 } from '../utils.js';
+
+const GEO_RESOURCES = [
+  { key: 'mmdb', title: 'GeoIP 数据库', detail: 'MMDB', icon: 'globe' },
+  { key: 'geoip', title: 'GeoIP 数据库', detail: 'DAT', icon: 'globe' },
+  { key: 'geo-site', title: 'GeoSite 数据库', detail: 'DAT', icon: 'file' },
+  { key: 'geosite', title: 'GeoSite 数据库', detail: 'DAT', icon: 'file' },
+  { key: 'asn', title: 'ASN 数据库', detail: 'MMDB', icon: 'layers' },
+];
+
+function safeHttpUrl(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  try {
+    const url = new URL(text);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.href;
+  } catch {
+    // Not a valid URL; display it as plain text instead of as a link.
+  }
+  return '';
+}
 
 function actionRow(action, iconName, title, description, danger = false) {
   const button = h('button', {
@@ -64,6 +86,39 @@ export function renderTools(container, ctx) {
         <p class="tool-hint">面板默认跟随设备外观。浅色使用蓝色强调色，深色使用暖橙色强调色，与 FlClash 一致。</p>
       </section>
 
+      <section class="card tool-card tool-geo-card">
+        <div class="card-header">
+          <div class="card-label">${icon('layers', 16)} Geo 资源</div>
+          <button class="btn ghost tool-card-btn" id="tool-geo-update" type="button">${icon('refresh', 14)}<span>更新全部</span></button>
+        </div>
+        <div class="tool-geo-status">
+          <span class="tool-chip" id="tool-geo-auto">自动更新：—</span>
+          <span class="tool-chip" id="tool-geo-interval">更新间隔：—</span>
+        </div>
+        <div class="geo-list" id="tool-geo-list">
+          <div class="geo-empty">正在读取 Geo 资源配置…</div>
+        </div>
+        <p class="tool-hint">Geo 数据库由核心下载并加载。更新会重新下载 geox-url 配置的资源并触发配置重载。</p>
+      </section>
+
+      <section class="card tool-card tool-test-card">
+        <div class="card-header">
+          <div class="card-label">${icon('activity', 16)} 测速设置</div>
+          <span class="tool-chip" id="tool-test-url-state">默认</span>
+        </div>
+        <form class="tool-test-form" id="tool-test-url-form">
+          <label class="field tool-field">
+            <span class="field-label">自定义测速链接</span>
+            <input class="input" id="tool-test-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${DEFAULT_TEST_URL}">
+          </label>
+          <div class="tool-form-actions">
+            <button class="btn primary" type="submit">保存</button>
+            <button class="btn ghost" type="button" id="tool-test-url-reset">恢复默认</button>
+          </div>
+        </form>
+        <p class="tool-hint">留空使用默认链接 ${DEFAULT_TEST_URL}。自定义后，代理页测速和“测试全部代理组”都会使用该链接。</p>
+      </section>
+
       <section class="card tool-card tool-actions-card">
         <div class="card-header">
           <div class="card-label">${icon('bolt', 16)} 快捷操作</div>
@@ -95,9 +150,19 @@ export function renderTools(container, ctx) {
     themeOptions: container.querySelector('#tool-theme-options'),
     changeConnection: container.querySelector('#tool-change-connection'),
     actions: container.querySelector('#tool-actions'),
+    geoUpdate: container.querySelector('#tool-geo-update'),
+    geoAuto: container.querySelector('#tool-geo-auto'),
+    geoInterval: container.querySelector('#tool-geo-interval'),
+    geoList: container.querySelector('#tool-geo-list'),
+    testUrlForm: container.querySelector('#tool-test-url-form'),
+    testUrlInput: container.querySelector('#tool-test-url'),
+    testUrlReset: container.querySelector('#tool-test-url-reset'),
+    testUrlState: container.querySelector('#tool-test-url-state'),
   };
 
   let destroyed = false;
+  let geoConfigs = null;
+  let geoLoading = false;
 
   function renderConnection() {
     refs.endpoint.textContent = ctx.settings.apiBase
@@ -126,6 +191,110 @@ export function renderTools(container, ctx) {
     refs.versionChip.textContent = `${name} v${String(version.version).replace(/^v/, '')}`;
   }
 
+  function testUrlFor(group) {
+    return ctx.testUrl || group?.testUrl || DEFAULT_TEST_URL;
+  }
+
+  function renderTestUrl() {
+    const custom = String(ctx.testUrl ?? '').trim();
+    refs.testUrlInput.value = custom;
+    refs.testUrlState.textContent = custom ? '自定义' : '默认';
+    refs.testUrlState.title = custom || DEFAULT_TEST_URL;
+    refs.testUrlState.classList.toggle('active', Boolean(custom));
+  }
+
+  function geoRow(def, raw) {
+    const value = String(raw ?? '').trim();
+    const url = safeHttpUrl(value);
+    const item = h('div', { class: 'geo-item' });
+    const info = h(
+      'span',
+      { class: 'geo-item-info' },
+      h(
+        'span',
+        { class: 'geo-item-title' },
+        h('span', { text: def.title }),
+        def.detail ? h('span', { class: 'geo-item-tag', text: def.detail }) : null,
+      ),
+      url
+        ? h('a', {
+            class: 'geo-item-link',
+            href: url,
+            target: '_blank',
+            rel: 'noreferrer',
+            title: url,
+            text: url,
+          })
+        : h('span', {
+            class: 'geo-item-link muted',
+            text: value || '未配置下载地址',
+          }),
+    );
+    item.append(
+      h('span', { class: 'geo-item-icon', html: icon(def.icon || 'globe', 17) }),
+      info,
+    );
+    return item;
+  }
+
+  function renderGeo() {
+    const raw = geoConfigs?.['geox-url'];
+    const geox = raw && typeof raw === 'object' ? raw : {};
+    const auto = Boolean(geoConfigs?.['geo-auto-update']);
+    const interval = Number(geoConfigs?.['geo-update-interval']);
+    refs.geoAuto.textContent = `自动更新：${auto ? '已开启' : '未开启'}`;
+    refs.geoAuto.classList.toggle('active', auto);
+    refs.geoInterval.textContent =
+      Number.isFinite(interval) && interval > 0
+        ? `更新间隔：每 ${interval} 小时`
+        : '更新间隔：未设置';
+
+    const rows = [];
+    const used = new Set();
+    for (const def of GEO_RESOURCES) {
+      if (!Object.prototype.hasOwnProperty.call(geox, def.key)) continue;
+      used.add(def.key);
+      rows.push(geoRow(def, geox[def.key]));
+    }
+    for (const key of Object.keys(geox)) {
+      if (used.has(key)) continue;
+      rows.push(geoRow({ key, title: key, detail: '资源', icon: 'globe' }, geox[key]));
+    }
+    if (rows.length === 0) {
+      refs.geoList.replaceChildren(
+        h('div', {
+          class: 'geo-empty',
+          text: '核心未返回 Geo 资源配置（geox-url）。',
+        }),
+      );
+    } else {
+      refs.geoList.replaceChildren(...rows);
+    }
+  }
+
+  async function loadGeo() {
+    if (geoLoading || destroyed) return;
+    geoLoading = true;
+    try {
+      geoConfigs = await ctx.api.configs({ timeout: 10_000 });
+      if (!destroyed) renderGeo();
+    } catch (error) {
+      if (!destroyed && !isAbortError(error)) {
+        refs.geoAuto.textContent = '自动更新：不可用';
+        refs.geoAuto.classList.remove('active');
+        refs.geoInterval.textContent = '更新间隔：—';
+        refs.geoList.replaceChildren(
+          h('div', {
+            class: 'geo-empty',
+            text: error?.message || '无法读取 Geo 资源配置。',
+          }),
+        );
+      }
+    } finally {
+      geoLoading = false;
+    }
+  }
+
   async function testAllGroups(button) {
     const groups = await ctx.api.proxies({ timeout: 10_000 });
     const list = Object.values(groups ?? {}).filter(
@@ -143,7 +312,7 @@ export function renderTools(container, ctx) {
         if (destroyed) return;
         try {
           await ctx.api.groupDelay(group.name, {
-            url: group.testUrl || undefined,
+            url: testUrlFor(group),
           });
           succeeded += 1;
         } catch (error) {
@@ -241,6 +410,49 @@ export function renderTools(container, ctx) {
     ctx.setThemeMode(button.dataset.themeMode);
     renderTheme();
   });
+  refs.testUrlForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    try {
+      const value = normalizeTestUrl(refs.testUrlInput.value);
+      ctx.setTestUrl(value);
+      renderTestUrl();
+      toast(
+        value ? '测速链接已保存。' : '已恢复默认测速链接。',
+        'success',
+      );
+    } catch (error) {
+      toast(error?.message || '测速链接无效。', 'error');
+      refs.testUrlInput.focus();
+    }
+  });
+  refs.testUrlReset.addEventListener('click', () => {
+    ctx.setTestUrl('');
+    renderTestUrl();
+    toast('已恢复默认测速链接。', 'success');
+  });
+  refs.geoUpdate.addEventListener('click', async () => {
+    if (refs.geoUpdate.disabled) return;
+    const ok = await confirmDialog({
+      title: '更新 Geo 资源',
+      message: '将从配置的 geox-url 下载并替换 Geo 数据库，更新完成后核心会重新加载配置。继续吗？',
+      confirmLabel: '更新',
+    });
+    if (!ok || destroyed) return;
+    setButtonBusy(refs.geoUpdate, true, '更新中…');
+    try {
+      await ctx.api.updateGeo({ timeout: 180_000 });
+      if (!destroyed) {
+        toast('Geo 资源已更新。', 'success');
+        loadGeo();
+      }
+    } catch (error) {
+      if (!destroyed && !isAbortError(error)) {
+        toast(error?.message || '更新 Geo 资源失败。', 'error');
+      }
+    } finally {
+      if (!destroyed) setButtonBusy(refs.geoUpdate, false);
+    }
+  });
   refs.actions.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (button) runAction(button, button.dataset.action);
@@ -250,6 +462,8 @@ export function renderTools(container, ctx) {
   renderConnection();
   renderTheme();
   renderVersion(ctx.version);
+  renderTestUrl();
+  loadGeo();
 
   (async () => {
     try {

@@ -1,4 +1,4 @@
-import { icon } from '../icons.js';
+import { brandIcon, icon } from '../icons.js';
 import { groupIconElement } from '../group-icon.js';
 import { flagIconElement } from '../flag-icon.js';
 import { emptyState, h, toast } from '../ui.js';
@@ -14,12 +14,95 @@ import {
   initialsFor,
   isAbortError,
   lastDelay,
+  maskIp,
   qualityForDelay,
   sparklineSvg,
   visibleProxyGroups,
 } from '../utils.js';
 
 const MODE_LABELS = { rule: '规则', global: '全局', direct: '直连' };
+const IP_SB_API = 'https://api.ip.sb/geoip';
+
+const ALL_SERVICES = [
+  {
+    id: 'google',
+    name: 'Google',
+    url: 'https://www.google.com/generate_204',
+    groups: ['Google', '谷歌'],
+    brand: 'google',
+    color: '#4285f4',
+  },
+  {
+    id: 'github',
+    name: 'GitHub',
+    url: 'https://github.com',
+    groups: ['GitHub'],
+    brand: 'github',
+    color: '#24292f',
+  },
+  {
+    id: 'youtube',
+    name: 'YouTube',
+    url: 'https://www.youtube.com/generate_204',
+    groups: ['YouTube'],
+    brand: 'youtube',
+    color: '#ff0033',
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    url: 'https://chatgpt.com',
+    groups: ['AI', 'OpenAI', 'ChatGPT'],
+    brand: 'openai',
+    color: '#10a37f',
+  },
+  {
+    id: 'claude',
+    name: 'Claude',
+    url: 'https://claude.ai',
+    groups: ['AI', 'Claude', 'Anthropic'],
+    brand: 'claude',
+    color: '#d97757',
+  },
+  {
+    id: 'gemini',
+    name: 'Gemini',
+    url: 'https://gemini.google.com',
+    groups: ['AI', 'Gemini', 'Google'],
+    brand: 'googlegemini',
+    color: '#8e75b2',
+  },
+  {
+    id: 'netflix',
+    name: 'Netflix',
+    url: 'https://www.netflix.com',
+    groups: ['NETFLIX', 'Netflix'],
+    brand: 'netflix',
+    color: '#e50914',
+  },
+  {
+    id: 'disney',
+    name: 'Disney+',
+    url: 'https://www.disneyplus.com',
+    groups: ['Disney', 'Disney+'],
+    text: 'D+',
+    color: '#113ccf',
+  },
+  {
+    id: 'bilibili',
+    name: 'Bilibili',
+    url: 'https://www.bilibili.com',
+    groups: ['Bilibili', '哔哩哔哩'],
+    brand: 'bilibili',
+    color: '#00a1d6',
+  },
+];
+
+const PRIMARY_SERVICES = ALL_SERVICES.filter((service) =>
+  ['google', 'youtube'].includes(service.id),
+);
+
+const RULE_FALLBACK_GROUPS = ['漏网之鱼', 'Final', 'MATCH'];
 
 function visibleGroups(proxies, mode) {
   return visibleProxyGroups(proxies, mode);
@@ -84,6 +167,14 @@ export function renderDashboard(container, ctx) {
               <span class="status-avatar" id="dash-node-avatar">—</span>
               <div class="status-node" id="dash-node">—</div>
             </div>
+            <div class="status-ip" id="dash-ip-info" title="数据来源：ip.sb">
+              <span class="status-ip-label">IP · ip.sb</span>
+              <span class="status-ip-line">
+                <span class="status-ip-value" id="dash-ip">—</span>
+                <span class="status-ip-dot">·</span>
+                <span class="status-isp" id="dash-isp">—</span>
+              </span>
+            </div>
             <div class="chips" id="dash-chips"></div>
             <div class="status-meta">
               <div class="meta">
@@ -100,31 +191,30 @@ export function renderDashboard(container, ctx) {
               </div>
             </div>
           </div>
-          <button class="status-orb" id="dash-live-btn" type="button" aria-label="暂停实时更新" title="暂停实时更新">
-            ${icon('pause', 30)}
-          </button>
         </div>
       </section>
 
-      <section class="card span-3 speed-card">
-        <div class="speed-top">
-          <div class="card-label">${icon('upload', 16)} 上传</div>
-          <span class="peak" id="dash-peak-up">峰值 —</span>
-        </div>
-        <div class="speed-value" id="dash-up">0 B/s</div>
-        <div class="speed-total">总计 <span id="dash-up-total">0 B</span></div>
-        <div class="spark-wrap" id="dash-spark-up">${sparklineSvg([], 'up')}</div>
-      </section>
+      <div class="speed-pair">
+        <section class="card speed-card">
+          <div class="speed-top">
+            <div class="card-label">${icon('upload', 16)} 上传</div>
+            <span class="peak" id="dash-peak-up">峰值 —</span>
+          </div>
+          <div class="speed-value" id="dash-up">0 B/s</div>
+          <div class="speed-total">总计 <span id="dash-up-total">0 B</span></div>
+          <div class="spark-wrap" id="dash-spark-up">${sparklineSvg([], 'up')}</div>
+        </section>
 
-      <section class="card span-3 speed-card">
-        <div class="speed-top">
-          <div class="card-label">${icon('download', 16)} 下载</div>
-          <span class="peak" id="dash-peak-down">峰值 —</span>
-        </div>
-        <div class="speed-value" id="dash-down">0 B/s</div>
-        <div class="speed-total">总计 <span id="dash-down-total">0 B</span></div>
-        <div class="spark-wrap" id="dash-spark-down">${sparklineSvg([], 'down')}</div>
-      </section>
+        <section class="card speed-card">
+          <div class="speed-top">
+            <div class="card-label">${icon('download', 16)} 下载</div>
+            <span class="peak" id="dash-peak-down">峰值 —</span>
+          </div>
+          <div class="speed-value" id="dash-down">0 B/s</div>
+          <div class="speed-total">总计 <span id="dash-down-total">0 B</span></div>
+          <div class="spark-wrap" id="dash-spark-down">${sparklineSvg([], 'down')}</div>
+        </section>
+      </div>
 
       <section class="card span-6 mode-card">
         <div class="card-label">${icon('route', 16)} 出站模式</div>
@@ -173,17 +263,16 @@ export function renderDashboard(container, ctx) {
       <section class="card span-3 info-card service-card">
         <div class="card-header">
           <div class="card-label">${icon('activity', 16)} 服务状态</div>
+          <div class="service-head-actions">
+            <button class="icon-btn subtle compact" id="dash-service-refresh" type="button" aria-label="刷新服务状态" title="刷新服务状态">
+              ${icon('refresh', 15)}
+            </button>
+            <button class="icon-btn subtle compact" id="dash-service-more" type="button" aria-label="查看全部服务" title="查看全部服务">
+              ${icon('chevronRight', 15)}
+            </button>
+          </div>
         </div>
-        <div class="service-row">
-          <span class="service-icon">${icon('globe', 15)}</span>
-          <span class="service-name">API</span>
-          <span class="service-value" id="dash-api-ping">—</span>
-        </div>
-        <div class="service-row">
-          <span class="service-icon">${icon('route', 15)}</span>
-          <span class="service-name">代理</span>
-          <span class="service-value" id="dash-proxy-delay">—</span>
-        </div>
+        <div class="service-list" id="dash-service-list"></div>
       </section>
 
       <section class="card span-3 info-card">
@@ -243,8 +332,9 @@ export function renderDashboard(container, ctx) {
     copyEndpoint: container.querySelector('#dash-copy-endpoint'),
     version: container.querySelector('#dash-version'),
     versionSub: container.querySelector('#dash-version-sub'),
-    apiPing: container.querySelector('#dash-api-ping'),
-    proxyDelay: container.querySelector('#dash-proxy-delay'),
+    serviceList: container.querySelector('#dash-service-list'),
+    serviceMore: container.querySelector('#dash-service-more'),
+    serviceRefresh: container.querySelector('#dash-service-refresh'),
     memory: container.querySelector('#dash-memory'),
     memoryFill: container.querySelector('#dash-memory-fill'),
     up: container.querySelector('#dash-up'),
@@ -255,7 +345,9 @@ export function renderDashboard(container, ctx) {
     peakDown: container.querySelector('#dash-peak-down'),
     sparkUp: container.querySelector('#dash-spark-up'),
     sparkDown: container.querySelector('#dash-spark-down'),
-    liveBtn: container.querySelector('#dash-live-btn'),
+    ipInfo: container.querySelector('#dash-ip-info'),
+    ip: container.querySelector('#dash-ip'),
+    isp: container.querySelector('#dash-isp'),
     connTabs: container.querySelector('#dash-conn-tabs'),
     connRows: container.querySelector('#dash-conn-rows'),
     groupCount: container.querySelector('#dash-group-count'),
@@ -263,12 +355,17 @@ export function renderDashboard(container, ctx) {
   };
 
   let destroyed = false;
-  let paused = false;
   let staticLoading = false;
   let modeBusy = false;
   let allowBusy = false;
   let tunBusy = false;
   let reportedFailure = false;
+  let serviceDrawer = null;
+  let serviceResults = {};
+  const serviceBusy = new Set();
+  let ipInfoBusy = false;
+  let ipInfo = null;
+  let ipRevealed = false;
   let streamController = new AbortController();
   const upSamples = Array.from({ length: 60 }, () => 0);
   const downSamples = Array.from({ length: 60 }, () => 0);
@@ -292,6 +389,63 @@ export function renderDashboard(container, ctx) {
   function setRunning(running) {
     refs.running.classList.toggle('stopped', !running);
     refs.runningText.textContent = running ? '运行中' : '离线';
+  }
+
+  function renderIpInfo() {
+    const fullIp = String(ipInfo?.ip ?? '').trim();
+    const ip = fullIp ? (ipRevealed ? fullIp : maskIp(fullIp)) : '';
+    const isp = String(
+      ipInfo?.isp || ipInfo?.organization || ipInfo?.asn_organization || '',
+    ).trim();
+    const clickable = Boolean(fullIp);
+    refs.ip.textContent = ip || '—';
+    refs.isp.textContent = isp || '—';
+    refs.ip.classList.toggle('is-clickable', clickable);
+    refs.ip.classList.toggle('is-revealed', clickable && ipRevealed);
+    refs.ip.tabIndex = clickable ? 0 : -1;
+    if (clickable) refs.ip.setAttribute('role', 'button');
+    else refs.ip.removeAttribute('role');
+    refs.ip.title = clickable
+      ? ipRevealed
+        ? '点击隐藏完整 IP'
+        : '点击查看完整 IP'
+      : '';
+    refs.ipInfo.title =
+      ip || isp ? '数据来源：ip.sb' : '无法从 ip.sb 获取 IP 信息';
+  }
+
+  function toggleIpVisibility() {
+    if (!String(ipInfo?.ip ?? '').trim()) return;
+    ipRevealed = !ipRevealed;
+    renderIpInfo();
+  }
+
+  async function loadIpInfo() {
+    if (ipInfoBusy || destroyed) return;
+    ipInfoBusy = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(IP_SB_API, {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error(`ip.sb HTTP ${response.status}`);
+      const data = await response.json();
+      if (!destroyed) {
+        ipInfo = data;
+        renderIpInfo();
+      }
+    } catch {
+      if (!destroyed) {
+        ipInfo = null;
+        ipRevealed = false;
+        renderIpInfo();
+      }
+    } finally {
+      window.clearTimeout(timer);
+      ipInfoBusy = false;
+    }
   }
 
   function renderStatusCard() {
@@ -346,16 +500,279 @@ export function renderDashboard(container, ctx) {
       : '—';
     refs.versionSub.textContent = data.version?.meta ? 'Concord 核心' : 'Clash API';
 
-    refs.apiPing.textContent = data.ping ? `${data.ping} ms` : '—';
-    refs.apiPing.className = `service-value ${data.ping && data.ping <= 150 ? 'good' : data.ping ? 'warn' : ''}`;
-    refs.proxyDelay.textContent = deliveryLabel(nodeDelay);
-    refs.proxyDelay.className = `service-value ${delayTone(nodeDelay)}`;
-    refs.proxyDelay.title = nodeName ? `当前节点：${nodeName}` : '未选择节点';
     refs.groups.title = groups.length ? `${groups.length} 个代理组` : '';
   }
 
-  function deliveryLabel(value) {
-    return delayLabel(value);
+  function activeServiceDefs() {
+    return serviceDrawer ? ALL_SERVICES : PRIMARY_SERVICES;
+  }
+
+  function serviceGroupFor(service) {
+    const mode = String(data.configs?.mode || 'rule').toLowerCase();
+    if (mode === 'global') return primaryGroup(data.proxies, mode);
+    const groups = Object.values(data.proxies ?? {}).filter(
+      (group) =>
+        Array.isArray(group?.all) && !group.hidden && group.name !== 'GLOBAL',
+    );
+    const names = [...(service.groups ?? []), ...RULE_FALLBACK_GROUPS];
+    for (const name of names) {
+      const group = groups.find(
+        (item) =>
+          String(item.name).toLowerCase() === String(name).toLowerCase(),
+      );
+      if (group) return group;
+    }
+    return primaryGroup(data.proxies, mode);
+  }
+
+  function serviceTargetNode(service) {
+    if (!data.proxies || Object.keys(data.proxies).length === 0) return '';
+    const mode = String(data.configs?.mode || 'rule').toLowerCase();
+    if (mode === 'direct') return data.proxies.DIRECT ? 'DIRECT' : '';
+    const group = serviceGroupFor(service);
+    let name = group?.now || '';
+    const seen = new Set();
+    while (name && data.proxies[name]?.all && !seen.has(name) && seen.size < 8) {
+      seen.add(name);
+      name = data.proxies[name].now || '';
+    }
+    if (!name || !data.proxies[name] || Array.isArray(data.proxies[name].all)) {
+      return '';
+    }
+    return name;
+  }
+
+  function serviceValueElement(result) {
+    if (!result || result.state === 'idle') {
+      return h('span', { class: 'service-value pending', text: '待检测' });
+    }
+    if (result.state === 'testing') {
+      return h('span', { class: 'service-value testing', text: '检测中…' });
+    }
+    return h('span', {
+      class: `service-value ${delayTone(result.delay)}`,
+      text: delayLabel(result.delay),
+    });
+  }
+
+  function serviceRow(service) {
+    const iconNode = h('span', {
+      class: 'service-icon brand',
+      style: { background: service.color },
+    });
+    if (service.text) iconNode.textContent = service.text;
+    else iconNode.innerHTML = brandIcon(service.brand, 14);
+    return h(
+      'div',
+      { class: 'service-row' },
+      iconNode,
+      h('span', { class: 'service-name', text: service.name }),
+      serviceValueElement(serviceResults[service.id]),
+    );
+  }
+
+  function renderServices() {
+    const apiClass =
+      data.ping && data.ping <= 150 ? 'good' : data.ping ? 'warn' : '';
+    const rows = [
+      h(
+        'div',
+        { class: 'service-row' },
+        h('span', { class: 'service-icon', html: icon('globe', 15) }),
+        h('span', { class: 'service-name', text: 'API' }),
+        h('span', {
+          class: `service-value ${apiClass}`,
+          text: data.ping ? `${data.ping} ms` : '—',
+        }),
+      ),
+    ];
+    for (const service of PRIMARY_SERVICES) rows.push(serviceRow(service));
+    refs.serviceList.replaceChildren(...rows);
+    refs.serviceMore.setAttribute('aria-expanded', String(Boolean(serviceDrawer)));
+    renderServiceDrawer();
+  }
+
+  function renderServiceDrawer() {
+    if (!serviceDrawer) return;
+    serviceDrawer.body.replaceChildren(
+      ...ALL_SERVICES.map((service) => serviceRow(service)),
+    );
+    const targets = [
+      ...new Set(
+        ALL_SERVICES.map((service) => serviceTargetNode(service)).filter(Boolean),
+      ),
+    ];
+    serviceDrawer.target.textContent =
+      targets.length === 0
+        ? '等待核心返回代理信息'
+        : targets.length === 1
+          ? `检测节点：${displayNameFor(targets[0])}`
+          : '按分流策略检测各服务';
+  }
+
+  function openServiceDrawer() {
+    if (serviceDrawer || destroyed) return;
+    const backdrop = h('div', { class: 'drawer-backdrop' });
+    const panel = h('aside', {
+      class: 'service-drawer',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': '服务状态',
+    });
+    const closeButton = h('button', {
+      class: 'icon-btn subtle compact',
+      type: 'button',
+      'aria-label': '关闭服务状态',
+      title: '关闭',
+      html: icon('x', 20),
+    });
+    const refreshButton = h('button', {
+      class: 'icon-btn subtle compact',
+      type: 'button',
+      'aria-label': '刷新服务状态',
+      title: '刷新服务状态',
+      html: icon('refresh', 18),
+    });
+    const target = h('div', { class: 'service-drawer-sub' });
+    const body = h('div', { class: 'service-drawer-body' });
+    panel.append(
+      h(
+        'div',
+        { class: 'service-drawer-head' },
+        h(
+          'div',
+          { class: 'service-drawer-heading' },
+          h(
+            'div',
+            { class: 'service-drawer-title' },
+            h('span', { html: icon('activity', 18) }),
+            h('span', { text: '服务状态' }),
+          ),
+          target,
+        ),
+        h('div', { class: 'service-drawer-actions' }, refreshButton, closeButton),
+      ),
+      body,
+    );
+    const onKey = (event) => {
+      if (event.key === 'Escape') closeServiceDrawer();
+    };
+    closeButton.addEventListener('click', () => closeServiceDrawer());
+    refreshButton.addEventListener('click', () => {
+      refreshServices();
+      loadStatic();
+    });
+    backdrop.addEventListener('click', () => closeServiceDrawer());
+    document.addEventListener('keydown', onKey);
+    document.body.append(backdrop, panel);
+    document.body.classList.add('drawer-open');
+    serviceDrawer = { backdrop, panel, body, target, onKey };
+    renderServices();
+    requestAnimationFrame(() => {
+      if (!serviceDrawer) return;
+      backdrop.classList.add('open');
+      panel.classList.add('open');
+    });
+    closeButton.focus();
+    syncServiceStatus();
+  }
+
+  function closeServiceDrawer({ immediate = false } = {}) {
+    if (!serviceDrawer) return;
+    const drawer = serviceDrawer;
+    serviceDrawer = null;
+    document.removeEventListener('keydown', drawer.onKey);
+    document.body.classList.remove('drawer-open');
+    const remove = () => {
+      drawer.backdrop.remove();
+      drawer.panel.remove();
+    };
+    if (immediate) {
+      remove();
+    } else {
+      drawer.backdrop.classList.remove('open');
+      drawer.panel.classList.remove('open');
+      window.setTimeout(remove, 220);
+    }
+    if (!destroyed) renderServices();
+  }
+
+  async function testService(service, { force = false } = {}) {
+    if (destroyed) return;
+    const target = serviceTargetNode(service);
+    if (!target || serviceBusy.has(service.id)) return;
+    const existing = serviceResults[service.id];
+    if (
+      !force &&
+      existing &&
+      existing.target === target &&
+      (existing.state === 'testing' || existing.state === 'done')
+    ) {
+      return;
+    }
+    serviceBusy.add(service.id);
+    serviceResults[service.id] = {
+      state: 'testing',
+      delay: existing?.delay ?? null,
+      target,
+    };
+    renderServices();
+    try {
+      const delay = await ctx.api.delay(target, {
+        url: service.url,
+        timeout: 5000,
+      });
+      if (!destroyed && serviceTargetNode(service) === target) {
+        serviceResults[service.id] = {
+          state: 'done',
+          delay: Number.isFinite(delay) ? delay : 0,
+          target,
+        };
+      }
+    } catch (error) {
+      if (
+        !destroyed &&
+        serviceTargetNode(service) === target &&
+        !isAbortError(error)
+      ) {
+        serviceResults[service.id] = { state: 'done', delay: 0, target };
+      }
+    } finally {
+      serviceBusy.delete(service.id);
+      if (!destroyed) {
+        renderServices();
+        if (serviceTargetNode(service) !== target) syncServiceStatus();
+      }
+    }
+  }
+
+  function syncServiceStatus() {
+    if (destroyed) return;
+    for (const service of activeServiceDefs()) {
+      const target = serviceTargetNode(service);
+      const result = serviceResults[service.id];
+      if (!target) {
+        if (result) delete serviceResults[service.id];
+        continue;
+      }
+      if (
+        result &&
+        result.target === target &&
+        (result.state === 'testing' || result.state === 'done')
+      ) {
+        continue;
+      }
+      testService(service);
+    }
+    renderServices();
+  }
+
+  function refreshServices() {
+    if (destroyed) return;
+    for (const service of activeServiceDefs()) {
+      testService(service, { force: true });
+    }
+    renderServices();
   }
 
   function renderConfigControls() {
@@ -499,6 +916,7 @@ export function renderDashboard(container, ctx) {
   function renderStatic() {
     setRunning(Boolean(data.version));
     renderStatusCard();
+    renderServices();
     renderConfigControls();
     renderMemory();
     renderGroups();
@@ -547,6 +965,7 @@ export function renderDashboard(container, ctx) {
         reportedFailure = false;
         renderStatic();
         renderConnections();
+        syncServiceStatus();
       } else {
         reportFailure(results.find((result) => result.status === 'rejected')?.reason);
         setRunning(false);
@@ -556,21 +975,17 @@ export function renderDashboard(container, ctx) {
     }
   }
 
-  function isPaused() {
-    return paused || destroyed;
-  }
-
   async function streamLoop(path, onMessage) {
     const signal = streamController.signal;
-    while (!isPaused() && !signal.aborted) {
+    while (!destroyed && !signal.aborted) {
       try {
         await ctx.api.stream(path, { signal, onMessage });
       } catch (error) {
-        if (signal.aborted || isPaused()) break;
+        if (signal.aborted || destroyed) break;
         reportFailure(error);
         if (error?.status === 401 || error?.status === 403) break;
       }
-      if (signal.aborted || isPaused()) break;
+      if (signal.aborted || destroyed) break;
       try {
         await wait(3000, signal);
       } catch {
@@ -582,7 +997,6 @@ export function renderDashboard(container, ctx) {
   function startStreams() {
     streamController = new AbortController();
     streamLoop('/traffic', (message) => {
-      if (paused) return;
       const first = !data.trafficSeen;
       data.traffic = {
         up: Number(message?.up) || 0,
@@ -602,7 +1016,6 @@ export function renderDashboard(container, ctx) {
       renderTraffic();
     });
     streamLoop('/memory', (message) => {
-      if (paused) return;
       data.memory = Number(message?.inuse) || 0;
       renderMemory();
     });
@@ -611,15 +1024,15 @@ export function renderDashboard(container, ctx) {
 
   async function connectionsLoop() {
     const signal = streamController.signal;
-    while (!isPaused() && !signal.aborted) {
+    while (!destroyed && !signal.aborted) {
       try {
         const snapshot = await ctx.api.connections({ signal, timeout: 8000 });
-        if (!paused) {
+        if (!destroyed) {
           reportedFailure = false;
           renderConnectionSnapshot(snapshot);
         }
       } catch (error) {
-        if (signal.aborted || isPaused()) break;
+        if (signal.aborted || destroyed) break;
         reportFailure(error);
         if (error?.status === 401 || error?.status === 403) break;
       }
@@ -631,23 +1044,18 @@ export function renderDashboard(container, ctx) {
     }
   }
 
-  function setPaused(value) {
-    paused = value;
-    refs.liveBtn.innerHTML = icon(paused ? 'play' : 'pause', 30);
-    refs.liveBtn.title = paused ? '继续实时更新' : '暂停实时更新';
-    refs.liveBtn.setAttribute('aria-label', paused ? '继续实时更新' : '暂停实时更新');
-    refs.liveBtn.classList.toggle('paused', paused);
-    if (paused) {
-      streamController.abort();
-    } else {
-      startStreams();
-      loadStatic();
-    }
-  }
-
   const staticTimer = window.setInterval(() => {
-    if (!paused) loadStatic();
+    loadStatic();
   }, 8000);
+
+  const serviceTimer = window.setInterval(() => {
+    if (destroyed) return;
+    for (const service of activeServiceDefs()) {
+      testService(service, { force: true });
+    }
+  }, 60_000);
+
+  const ipTimer = window.setInterval(loadIpInfo, 300_000);
 
   container.addEventListener('click', async (event) => {
     const navigation = event.target.closest('[data-nav]');
@@ -716,7 +1124,14 @@ export function renderDashboard(container, ctx) {
     }
   });
 
-  refs.liveBtn.addEventListener('click', () => setPaused(!paused));
+  refs.serviceRefresh.addEventListener('click', () => {
+    refreshServices();
+    loadStatic();
+  });
+
+  refs.serviceMore.addEventListener('click', () => {
+    openServiceDrawer();
+  });
 
   refs.copyEndpoint.addEventListener('click', async () => {
     const base = ctx.settings.apiBase;
@@ -729,12 +1144,24 @@ export function renderDashboard(container, ctx) {
     }
   });
 
+  refs.ip.addEventListener('click', toggleIpVisibility);
+  refs.ip.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    toggleIpVisibility();
+  });
+
+  renderIpInfo();
   startStreams();
   loadStatic();
+  loadIpInfo();
 
   return () => {
     destroyed = true;
+    closeServiceDrawer({ immediate: true });
     window.clearInterval(staticTimer);
+    window.clearInterval(serviceTimer);
+    window.clearInterval(ipTimer);
     streamController.abort();
   };
 }

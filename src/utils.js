@@ -44,6 +44,18 @@ export function formatDuration(seconds) {
     : `${pad2(minutes)}:${pad2(secs)}`;
 }
 
+export function maskIp(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  if (text.includes(':')) {
+    const groups = text.split(':').filter(Boolean);
+    return groups.length >= 2 ? `${groups[0]}:${groups[1]}:***` : '***';
+  }
+  const parts = text.split('.');
+  if (parts.length === 4) return `${parts[0]}.${parts[1]}.*.*`;
+  return text;
+}
+
 export function formatClock(date = new Date()) {
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
 }
@@ -75,6 +87,22 @@ export function normalizeApiBase(input) {
   }
   const path = url.pathname.replace(/\/+$/, '');
   return `${url.protocol}//${url.host}${path}`;
+}
+
+export function normalizeTestUrl(input) {
+  let value = String(input ?? '').trim();
+  if (!value) return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) value = `https://${value}`;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('请输入有效的测速链接。');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('测速链接仅支持 http:// 和 https:// 地址。');
+  }
+  return url.href;
 }
 
 export function apiDisplay(base) {

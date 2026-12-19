@@ -78,9 +78,28 @@ export function renderProxies(container, ctx) {
   const testing = new Set();
   const expanded = new Set();
   const selecting = new Set();
+  const twoColumnQuery = window.matchMedia('(min-width: 760px)');
+  const threeColumnQuery = window.matchMedia('(min-width: 1280px)');
+
+  function groupColumnCount() {
+    if (threeColumnQuery.matches) return 3;
+    if (twoColumnQuery.matches) return 2;
+    return 1;
+  }
+
+  function onColumnChange() {
+    if (!destroyed) render();
+  }
+
+  twoColumnQuery.addEventListener('change', onColumnChange);
+  threeColumnQuery.addEventListener('change', onColumnChange);
 
   function currentGroups() {
     return visibleProxyGroups(proxies, mode);
+  }
+
+  function testUrlFor(group) {
+    return ctx.testUrl || group?.testUrl || DEFAULT_TEST_URL;
   }
 
   function toggleGroup(name) {
@@ -274,7 +293,14 @@ export function renderProxies(container, ctx) {
       );
       return;
     }
-    refs.groups.replaceChildren(...cards);
+    const columnCount = Math.min(groupColumnCount(), cards.length);
+    const columns = Array.from({ length: columnCount }, () =>
+      h('div', { class: 'proxy-group-column' }),
+    );
+    cards.forEach((card, index) => {
+      columns[index % columnCount].append(card);
+    });
+    refs.groups.replaceChildren(...columns);
 
     if (focusGroup && !focusApplied) {
       focusApplied = true;
@@ -352,7 +378,7 @@ export function renderProxies(container, ctx) {
     const key = `node:${nodeName}`;
     if (testing.has(key)) return;
     const group = proxies[groupName];
-    const url = group?.testUrl || DEFAULT_TEST_URL;
+    const url = testUrlFor(group);
     testing.add(key);
     render();
     try {
@@ -383,7 +409,7 @@ export function renderProxies(container, ctx) {
     const key = `group:${groupName}`;
     if (testing.has(key)) return;
     const group = proxies[groupName];
-    const url = group?.testUrl || DEFAULT_TEST_URL;
+    const url = testUrlFor(group);
     testing.add(key);
     render();
     try {
@@ -488,5 +514,7 @@ export function renderProxies(container, ctx) {
 
   return () => {
     destroyed = true;
+    twoColumnQuery.removeEventListener('change', onColumnChange);
+    threeColumnQuery.removeEventListener('change', onColumnChange);
   };
 }
