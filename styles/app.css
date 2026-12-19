@@ -618,6 +618,13 @@ input:focus-visible,
   margin-bottom: 12px;
 }
 
+.endpoint-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
 .card-label {
   display: flex;
   align-items: center;
@@ -819,17 +826,18 @@ input:focus-visible,
 .status-meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 28px;
   margin-top: 16px;
 }
 
-.status-ip {
+.status-meta > .status-ip {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   min-width: 0;
-  margin: -4px 0 10px;
+  margin: 0;
 }
 
 .status-ip-label {
@@ -837,6 +845,116 @@ input:focus-visible,
   font-size: 9.5px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.status-ip-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.status-ip-source:hover {
+  color: var(--accent);
+}
+
+.status-ip-source .icon {
+  color: currentColor;
+}
+
+.ip-provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ip-provider-hint {
+  margin: 0 0 2px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.ip-provider-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  color: inherit;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.ip-provider-option:hover {
+  background: var(--surface-3);
+}
+
+.ip-provider-option.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.ip-provider-radio {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--text-tertiary);
+  border-radius: 50%;
+}
+
+.ip-provider-option.selected .ip-provider-radio {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--surface-solid);
+}
+
+.ip-provider-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ip-provider-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ip-provider-detail {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ip-provider-check {
+  flex: none;
+  color: var(--accent);
+}
+
+.status-ip-values {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  min-width: 0;
+}
+
+.status-ip-family {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
 }
 
 .status-ip-line {
@@ -887,6 +1005,68 @@ input:focus-visible,
   font-size: 10px;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.status-ip-value.is-loading,
+.status-isp.is-loading {
+  display: inline-block;
+  flex: none;
+  height: 10px;
+  color: transparent;
+  background: linear-gradient(
+    90deg,
+    var(--surface-3) 25%,
+    var(--surface-2) 50%,
+    var(--surface-3) 75%
+  );
+  background-size: 200% 100%;
+  border-radius: 999px;
+  animation: ipLoading 1.15s linear infinite;
+}
+
+.status-ip-value.is-loading {
+  width: 82px;
+}
+
+.status-isp.is-loading {
+  width: 72px;
+}
+
+.status-ip-line.is-loading .status-ip-dot {
+  display: none;
+}
+
+.ip-copy-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ip-copy-btn:hover {
+  color: var(--accent);
+  background: var(--surface-2);
+}
+
+.ip-copy-btn[hidden] {
+  display: none;
+}
+
+@keyframes ipLoading {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
 }
 
 .meta-label {
@@ -4496,6 +4676,12 @@ span.flag-icon {
 
   .groups-card .group-row {
     padding: 7px 9px;
+  }
+}
+
+@media (max-width: 760px) {
+  .status-meta > .status-ip {
+    flex-basis: 100%;
   }
 }
 

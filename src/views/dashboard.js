@@ -1,7 +1,7 @@
 import { brandIcon, icon } from '../icons.js';
 import { groupIconElement } from '../group-icon.js';
 import { flagIconElement } from '../flag-icon.js';
-import { emptyState, h, toast } from '../ui.js';
+import { emptyState, h, openModal, toast } from '../ui.js';
 import {
   apiDisplay,
   delay as wait,
@@ -21,7 +21,46 @@ import {
 } from '../utils.js';
 
 const MODE_LABELS = { rule: '规则', global: '全局', direct: '直连' };
-const IP_SB_API = 'https://api.ip.sb/geoip';
+const IP_API_STORAGE_KEY = 'concord.dashboard.ipApi';
+const IP_LOOKUP_PROVIDERS = [
+  {
+    id: 'ip.sb',
+    label: 'ip.sb',
+    detail: 'api-ipv4.ip.sb · api-ipv6.ip.sb',
+    v4: ['https://api-ipv4.ip.sb/geoip'],
+    v6: ['https://api-ipv6.ip.sb/geoip'],
+    fallback: ['https://api.ip.sb/geoip'],
+  },
+  {
+    id: 'ipinfo',
+    label: 'ipinfo.io',
+    detail: 'ipinfo.io · v6.ipinfo.io',
+    v4: ['https://ipinfo.io/json'],
+    v6: ['https://v6.ipinfo.io/json'],
+    fallback: [],
+  },
+];
+const IP_LOOKUP_HOSTS = new Set(
+  IP_LOOKUP_PROVIDERS.flatMap((provider) => [
+    ...provider.v4,
+    ...provider.v6,
+    ...provider.fallback,
+  ]).map((url) => new URL(url).hostname),
+);
+
+function orderedIpProviders() {
+  let selected = 'ip.sb';
+  try {
+    const stored = localStorage.getItem(IP_API_STORAGE_KEY);
+    if (IP_LOOKUP_PROVIDERS.some((provider) => provider.id === stored)) selected = stored;
+  } catch {
+    // Local storage can be unavailable in private or restricted contexts.
+  }
+  const primary =
+    IP_LOOKUP_PROVIDERS.find((provider) => provider.id === selected) ??
+    IP_LOOKUP_PROVIDERS[0];
+  return [primary, ...IP_LOOKUP_PROVIDERS.filter((provider) => provider.id !== primary.id)];
+}
 
 const ALL_SERVICES = [
   {
@@ -200,14 +239,6 @@ export function renderDashboard(container, ctx) {
               <span class="status-avatar" id="dash-node-avatar">—</span>
               <div class="status-node" id="dash-node">—</div>
             </div>
-            <div class="status-ip" id="dash-ip-info" title="数据来源：ip.sb">
-              <span class="status-ip-label">IP · ip.sb</span>
-              <span class="status-ip-line">
-                <span class="status-ip-value" id="dash-ip">—</span>
-                <span class="status-ip-dot">·</span>
-                <span class="status-isp" id="dash-isp">—</span>
-              </span>
-            </div>
             <div class="chips" id="dash-chips"></div>
             <div class="status-meta">
               <div class="meta">
@@ -221,6 +252,28 @@ export function renderDashboard(container, ctx) {
               <div class="meta">
                 <div class="meta-label">节点</div>
                 <div class="meta-value" id="dash-nodes">—</div>
+              </div>
+              <div class="status-ip" id="dash-ip-info" title="数据来源：ip.sb">
+                <button class="status-ip-label status-ip-source" id="dash-ip-source" type="button" title="切换 IP 查询 API" aria-label="切换 IP 查询 API">
+                  IP · <span id="dash-ip-source-name">ip.sb</span>
+                  ${icon('sliders', 12)}
+                </button>
+                <span class="status-ip-values">
+                  <span class="status-ip-line">
+                    <span class="status-ip-family">IPv4</span>
+                    <span class="status-ip-value" id="dash-ip">—</span>
+                    <span class="status-ip-dot">·</span>
+                    <span class="status-isp" id="dash-isp">—</span>
+                    <button class="ip-copy-btn" id="dash-ip-copy-v4" type="button" title="复制 IPv4 地址" aria-label="复制 IPv4 地址" hidden>${icon('copy', 12)}</button>
+                  </span>
+                  <span class="status-ip-line">
+                    <span class="status-ip-family">IPv6</span>
+                    <span class="status-ip-value" id="dash-ip-v6">—</span>
+                    <span class="status-ip-dot">·</span>
+                    <span class="status-isp" id="dash-isp-v6">—</span>
+                    <button class="ip-copy-btn" id="dash-ip-copy-v6" type="button" title="复制 IPv6 地址" aria-label="复制 IPv6 地址" hidden>${icon('copy', 12)}</button>
+                  </span>
+                </span>
               </div>
             </div>
           </div>
@@ -277,9 +330,14 @@ export function renderDashboard(container, ctx) {
       <section class="card span-3 info-card">
         <div class="card-header">
           <div class="card-label">${icon('globe', 16)} API 地址</div>
-          <button class="icon-btn subtle compact" id="dash-copy-endpoint" type="button" aria-label="复制 API 地址" title="复制 API 地址">
-            ${icon('copy', 15)}
-          </button>
+          <div class="endpoint-actions">
+            <button class="text-btn" id="dash-change-endpoint" type="button" aria-label="切换 API 地址" title="切换 API 地址">
+              ${icon('sliders', 14)}<span>切换</span>
+            </button>
+            <button class="icon-btn subtle compact" id="dash-copy-endpoint" type="button" aria-label="复制 API 地址" title="复制 API 地址">
+              ${icon('copy', 15)}
+            </button>
+          </div>
         </div>
         <div class="info-value" id="dash-endpoint">—</div>
         <div class="info-sub">Clash API</div>
@@ -370,6 +428,7 @@ export function renderDashboard(container, ctx) {
     tunToggle: container.querySelector('#dash-tun-toggle'),
     tunSub: container.querySelector('#dash-tun-sub'),
     endpoint: container.querySelector('#dash-endpoint'),
+    changeEndpoint: container.querySelector('#dash-change-endpoint'),
     copyEndpoint: container.querySelector('#dash-copy-endpoint'),
     version: container.querySelector('#dash-version'),
     versionSub: container.querySelector('#dash-version-sub'),
@@ -387,8 +446,14 @@ export function renderDashboard(container, ctx) {
     sparkUp: container.querySelector('#dash-spark-up'),
     sparkDown: container.querySelector('#dash-spark-down'),
     ipInfo: container.querySelector('#dash-ip-info'),
+    ipSource: container.querySelector('#dash-ip-source'),
+    ipSourceName: container.querySelector('#dash-ip-source-name'),
     ip: container.querySelector('#dash-ip'),
     isp: container.querySelector('#dash-isp'),
+    ip6: container.querySelector('#dash-ip-v6'),
+    isp6: container.querySelector('#dash-isp-v6'),
+    ipCopy4: container.querySelector('#dash-ip-copy-v4'),
+    ipCopy6: container.querySelector('#dash-ip-copy-v6'),
     connTabs: container.querySelector('#dash-conn-tabs'),
     connRows: container.querySelector('#dash-conn-rows'),
     groupCount: container.querySelector('#dash-group-count'),
@@ -411,9 +476,14 @@ export function renderDashboard(container, ctx) {
   let previousConnectionSnapshotAt = 0;
   let connectionRates = new Map();
   const serviceBusy = new Set();
-  let ipInfoBusy = false;
   let ipInfo = null;
   let ipRevealed = false;
+  let ipLoading = true;
+  let ipInfoController = null;
+  let ipInfoRequest = 0;
+  let lastExitKey = '';
+  let ipRetryTimer = null;
+  let ipRetryCount = 0;
   let streamController = new AbortController();
   const upSamples = Array.from({ length: 60 }, () => 0);
   const downSamples = Array.from({ length: 60 }, () => 0);
@@ -439,61 +509,292 @@ export function renderDashboard(container, ctx) {
     refs.runningText.textContent = running ? '运行中' : '离线';
   }
 
-  function renderIpInfo() {
-    const fullIp = String(ipInfo?.ip ?? '').trim();
-    const ip = fullIp ? (ipRevealed ? fullIp : maskIp(fullIp)) : '';
-    const isp = String(
-      ipInfo?.isp || ipInfo?.organization || ipInfo?.asn_organization || '',
+  function ispFromIpData(data) {
+    return String(
+      data?.isp ||
+        data?.organization ||
+        data?.asn_organization ||
+        data?.org ||
+        data?.connection?.isp ||
+        data?.connection?.org ||
+        '',
     ).trim();
-    const clickable = Boolean(fullIp);
-    refs.ip.textContent = ip || '—';
-    refs.isp.textContent = isp || '—';
-    refs.ip.classList.toggle('is-clickable', clickable);
-    refs.ip.classList.toggle('is-revealed', clickable && ipRevealed);
-    refs.ip.tabIndex = clickable ? 0 : -1;
-    if (clickable) refs.ip.setAttribute('role', 'button');
-    else refs.ip.removeAttribute('role');
-    refs.ip.title = clickable
-      ? ipRevealed
-        ? '点击隐藏完整 IP'
-        : '点击查看完整 IP'
-      : '';
-    refs.ipInfo.title =
-      ip || isp ? '数据来源：ip.sb' : '无法从 ip.sb 获取 IP 信息';
+  }
+
+  function normalizeIpInfo(data) {
+    if (data && (data.v4 !== undefined || data.v6 !== undefined)) {
+      const normalize = (record) => {
+        const ip = String(record?.ip ?? '').trim();
+        return ip ? { ip, isp: ispFromIpData(record) } : null;
+      };
+      return { v4: normalize(data.v4), v6: normalize(data.v6) };
+    }
+    const ip = String(data?.ip ?? '').trim();
+    if (!ip) return { v4: null, v6: null };
+    const record = { ip, isp: ispFromIpData(data) };
+    return ip.includes(':') ? { v4: null, v6: record } : { v4: record, v6: null };
+  }
+
+  function renderIpInfo() {
+    for (const [valueEl, ispEl, record, copyEl] of [
+      [refs.ip, refs.isp, ipInfo?.v4, refs.ipCopy4],
+      [refs.ip6, refs.isp6, ipInfo?.v6, refs.ipCopy6],
+    ]) {
+      const fullIp = String(record?.ip ?? '').trim();
+      const clickable = Boolean(fullIp);
+      const loading = !fullIp && ipLoading;
+      valueEl.textContent = fullIp
+        ? ipRevealed
+          ? fullIp
+          : maskIp(fullIp)
+        : loading
+          ? ''
+          : '—';
+      ispEl.textContent = record?.isp || (loading ? '' : '—');
+      valueEl.classList.toggle('is-clickable', clickable);
+      valueEl.classList.toggle('is-revealed', clickable && ipRevealed);
+      valueEl.classList.toggle('is-loading', loading);
+      ispEl.classList.toggle('is-loading', loading);
+      valueEl.parentElement?.classList.toggle('is-loading', loading);
+      copyEl.hidden = !(clickable && ipRevealed);
+      valueEl.tabIndex = clickable ? 0 : -1;
+      if (clickable) valueEl.setAttribute('role', 'button');
+      else valueEl.removeAttribute('role');
+      valueEl.title = clickable
+        ? ipRevealed
+          ? '点击隐藏完整 IP'
+          : '点击查看完整 IP'
+        : '';
+    }
+    const hasIp = Boolean(ipInfo?.v4?.ip || ipInfo?.v6?.ip);
+    const providerLabel = orderedIpProviders()[0].label;
+    refs.ipInfo.title = hasIp
+      ? `数据来源：${providerLabel}`
+      : '无法获取 IP 信息';
   }
 
   function toggleIpVisibility() {
-    if (!String(ipInfo?.ip ?? '').trim()) return;
+    if (!ipInfo?.v4?.ip && !ipInfo?.v6?.ip) return;
     ipRevealed = !ipRevealed;
     renderIpInfo();
   }
 
-  async function loadIpInfo() {
-    if (ipInfoBusy || destroyed) return;
-    ipInfoBusy = true;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
+  async function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // HTTP pages or restricted contexts can reject the async clipboard API.
+      }
+    }
+    const previousFocus = document.activeElement;
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '0';
+    area.style.left = '-9999px';
+    area.style.opacity = '0';
+    document.body.append(area);
     try {
-      const response = await fetch(IP_SB_API, {
-        signal: controller.signal,
-        cache: 'no-store',
+      area.focus();
+      area.select();
+      area.setSelectionRange(0, text.length);
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    }
+  }
+
+  async function copyIpAddress(family) {
+    const ip = String(ipInfo?.[family]?.ip ?? '').trim();
+    if (!ip) return;
+    if (await copyText(ip)) {
+      toast('已复制 IP 地址。', 'success', { duration: 1600 });
+    } else {
+      toast('当前浏览器不支持复制。', 'error');
+    }
+  }
+
+  function renderIpSource() {
+    const provider = orderedIpProviders()[0];
+    refs.ipSourceName.textContent = provider.label;
+  }
+
+  function openIpSourceModal() {
+    const current = orderedIpProviders()[0];
+    const list = h('div', { class: 'ip-provider-list' });
+    list.append(
+      h('p', {
+        class: 'ip-provider-hint',
+        text: '选择首页 IP / ISP 信息的查询服务',
+      }),
+      ...IP_LOOKUP_PROVIDERS.map((provider) => {
+        const selected = provider.id === current.id;
+        return h(
+          'button',
+          {
+            class: `ip-provider-option${selected ? ' selected' : ''}`,
+            type: 'button',
+            dataset: { ipProvider: provider.id },
+            'aria-pressed': String(selected),
+          },
+          h('span', { class: 'ip-provider-radio' }),
+          h(
+            'span',
+            { class: 'ip-provider-info' },
+            h('span', { class: 'ip-provider-name', text: provider.label }),
+            h('span', { class: 'ip-provider-detail', text: provider.detail }),
+          ),
+          selected
+            ? h('span', { class: 'ip-provider-check', html: icon('check', 16) })
+            : null,
+        );
+      }),
+    );
+    const modal = openModal({
+      title: 'IP 查询 API',
+      content: list,
+      size: 'sm',
+    });
+    list.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-ip-provider]');
+      if (!button) return;
+      const id = button.dataset.ipProvider;
+      if (!IP_LOOKUP_PROVIDERS.some((provider) => provider.id === id)) return;
+      try {
+        localStorage.setItem(IP_API_STORAGE_KEY, id);
+      } catch {
+        // The selected provider still applies to the current page.
+      }
+      modal.close();
+      renderIpSource();
+      ipInfo = null;
+      ipRevealed = false;
+      ipLoading = true;
+      renderIpInfo();
+      loadIpInfo({ force: true });
+    });
+  }
+
+  async function closeStaleIpConnections(signal) {
+    try {
+      const snapshot = await ctx.api.connections({
+        signal,
+        timeout: 5000,
       });
-      if (!response.ok) throw new Error(`ip.sb HTTP ${response.status}`);
-      const data = await response.json();
-      if (!destroyed) {
-        ipInfo = data;
+      const connections = Array.isArray(snapshot?.connections) ? snapshot.connections : [];
+      const stale = connections.filter((connection) => {
+        const host = String(
+          connection?.metadata?.host || connection?.metadata?.sniffHost || '',
+        )
+          .toLowerCase()
+          .replace(/\.$/, '');
+        return IP_LOOKUP_HOSTS.has(host);
+      });
+      await Promise.allSettled(
+        stale.map((connection) => ctx.api.closeConnection(connection.id)),
+      );
+    } catch {
+      // The IP lookup can still proceed if this cleanup call fails.
+    }
+  }
+
+  async function loadIpInfo({ force = false } = {}) {
+    if (destroyed) return;
+    if (ipInfoController && !force) return;
+    if (ipInfoController) ipInfoController.abort();
+    ipLoading = true;
+    if (force) {
+      ipRetryCount = 0;
+      window.clearTimeout(ipRetryTimer);
+      ipRetryTimer = null;
+    }
+    renderIpInfo();
+    const requestId = ++ipInfoRequest;
+    const controller = new AbortController();
+    ipInfoController = controller;
+    const timer = window.setTimeout(() => controller.abort(), 15_000);
+    try {
+      await closeStaleIpConnections(controller.signal);
+      const data = await fetchExitIp(controller.signal);
+      if (!destroyed && requestId === ipInfoRequest) {
+        ipLoading = false;
+        ipInfo = normalizeIpInfo(data);
+        ipRetryCount = 0;
         renderIpInfo();
       }
     } catch {
-      if (!destroyed) {
+      if (!destroyed && requestId === ipInfoRequest) {
         ipInfo = null;
         ipRevealed = false;
+        if (ipRetryCount < 2) {
+          ipRetryCount += 1;
+          ipLoading = true;
+          window.clearTimeout(ipRetryTimer);
+          ipRetryTimer = window.setTimeout(() => {
+            ipRetryTimer = null;
+            if (!destroyed) loadIpInfo();
+          }, 2500);
+        } else {
+          ipLoading = false;
+        }
         renderIpInfo();
       }
     } finally {
       window.clearTimeout(timer);
-      ipInfoBusy = false;
+      if (requestId === ipInfoRequest) ipInfoController = null;
     }
+  }
+
+  async function fetchExitIp(signal) {
+    const providers = orderedIpProviders();
+    const fetchJson = async (url) => {
+      const response = await fetch(url, {
+        signal,
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error(`ip.sb HTTP ${response.status}`);
+      return response.json();
+    };
+    const fetchFamily = async (urls, family) => {
+      for (const url of urls) {
+        try {
+          const data = await fetchJson(url);
+          const ip = String(data?.ip ?? '').trim();
+          if (!ip) continue;
+          const isV6 = ip.includes(':');
+          if (family === 'v6' ? !isV6 : isV6) continue;
+          return data;
+        } catch {
+          if (signal.aborted) return null;
+        }
+      }
+      return null;
+    };
+    const [v4, v6] = await Promise.all([
+      fetchFamily(providers.flatMap((provider) => provider.v4), 'v4'),
+      fetchFamily(providers.flatMap((provider) => provider.v6), 'v6'),
+    ]);
+    if (v4 || v6) return { v4, v6 };
+    if (signal.aborted) throw new Error('IP lookup aborted');
+    for (const url of providers.flatMap((provider) => provider.fallback)) {
+      try {
+        const data = await fetchJson(url);
+        const ip = String(data?.ip ?? '');
+        if (!ip) continue;
+        return ip.includes(':') ? { v4: null, v6: data } : { v4: data, v6: null };
+      } catch {
+        if (signal.aborted) break;
+      }
+    }
+    throw new Error('IP lookup failed');
   }
 
   function renderStatusCard() {
@@ -504,6 +805,16 @@ export function renderDashboard(container, ctx) {
     const node = data.proxies[nodeName];
     const nodeDelay = lastDelay(node) ?? lastDelay(group);
     const quality = qualityForDelay(nodeDelay);
+
+    const exitKey = `${mode}|${nodeName}`;
+    if (lastExitKey && exitKey !== lastExitKey) {
+      ipLoading = true;
+      ipInfo = null;
+      ipRevealed = false;
+      renderIpInfo();
+      loadIpInfo({ force: true });
+    }
+    lastExitKey = exitKey;
 
     if (nodeName) {
       refs.node.textContent = displayNameFor(nodeName);
@@ -1405,12 +1716,15 @@ export function renderDashboard(container, ctx) {
   refs.copyEndpoint.addEventListener('click', async () => {
     const base = ctx.settings.apiBase;
     if (!base) return;
-    try {
-      await navigator.clipboard.writeText(base);
+    if (await copyText(base)) {
       toast('已复制 API 地址。', 'success', { duration: 1800 });
-    } catch {
+    } else {
       toast('当前浏览器不支持复制。', 'error');
     }
+  });
+
+  refs.changeEndpoint.addEventListener('click', () => {
+    ctx.openConnection();
   });
 
   refs.connTabs.addEventListener('click', (event) => {
@@ -1424,13 +1738,25 @@ export function renderDashboard(container, ctx) {
     if (filter || sort) renderConnections();
   });
 
-  refs.ip.addEventListener('click', toggleIpVisibility);
-  refs.ip.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    toggleIpVisibility();
+  for (const ipValue of [refs.ip, refs.ip6]) {
+    ipValue.addEventListener('click', toggleIpVisibility);
+    ipValue.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      toggleIpVisibility();
+    });
+  }
+  refs.ipSource.addEventListener('click', openIpSourceModal);
+  refs.ipCopy4.addEventListener('click', (event) => {
+    event.stopPropagation();
+    copyIpAddress('v4');
+  });
+  refs.ipCopy6.addEventListener('click', (event) => {
+    event.stopPropagation();
+    copyIpAddress('v6');
   });
 
+  renderIpSource();
   renderIpInfo();
   startStreams();
   loadStatic();
@@ -1443,6 +1769,8 @@ export function renderDashboard(container, ctx) {
     window.clearInterval(staticTimer);
     window.clearInterval(serviceTimer);
     window.clearInterval(ipTimer);
+    window.clearTimeout(ipRetryTimer);
+    ipInfoController?.abort();
     streamController.abort();
   };
 }

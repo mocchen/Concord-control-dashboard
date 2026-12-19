@@ -74,6 +74,8 @@ API 地址保存在 `localStorage`。勾选“在此设备上记住该连接”�
 
 Clash API 的普通 `GET /connections` 返回快照，因此连接列表每秒轮询一次。流量、内存和日志使用换行分隔的 `fetch` 流，所以需要支持 `ReadableStream` 的现代浏览器。
 
+首页的出口 IP / ISP 由浏览器直接查询，分别显示 IPv4 和 IPv6 出口：默认优先请求 `api-ipv4.ip.sb` / `api-ipv6.ip.sb`，被拒绝时回退到 `ipinfo.io`。点击 `IP · ip.sb` 可以切换首选查询服务（ip.sb / ipinfo.io），选择会保存在浏览器中。每次查询前会先关闭核心中连接到这些查询服务 host 的旧连接，避免浏览器复用绑定旧节点的长连接；host 列表从 IP 查询端点配置自动生成。它跟随浏览器的网络路径（包括系统代理），不代表核心节点的独立出口。
+
 ## 开发
 
 ```sh
