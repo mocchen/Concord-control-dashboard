@@ -59,6 +59,23 @@ function connectionText(connection) {
     .toLowerCase();
 }
 
+function isDnsConnection(connection) {
+  const metadata = connection?.metadata ?? {};
+  return (
+    String(metadata.inboundName || '').toLowerCase().includes('dns') ||
+    String(metadata.destinationPort || '') === '53'
+  );
+}
+
+function formatIdle(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (total < 10) return '活跃';
+  if (total < 60) return `${total} 秒空闲`;
+  const minutes = Math.floor(total / 60);
+  if (minutes < 60) return `${minutes} 分钟空闲`;
+  return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分空闲`;
+}
+
 function connectionStats(list) {
   const now = Date.now();
   let direct = 0;
@@ -144,9 +161,13 @@ export function renderConnections(container, ctx) {
             <button class="chip-btn active" type="button" data-network="all">全部</button>
             <button class="chip-btn" type="button" data-network="tcp">TCP</button>
             <button class="chip-btn" type="button" data-network="udp">UDP</button>
+            <button class="chip-btn" type="button" data-network="dns">DNS</button>
           </div>
           <button class="btn ghost danger-text" id="conn-close-all" type="button" disabled>
             ${icon('trash', 16)}<span>全部关闭</span>
+          </button>
+          <button class="btn ghost danger-text" id="conn-close-idle" type="button" disabled>
+            ${icon('clock', 16)}<span>清理空闲</span>
           </button>
         </div>
 
@@ -158,6 +179,7 @@ export function renderConnections(container, ctx) {
               <div class="conn-sort" id="conn-sort" role="group" aria-label="连接排序">
                 <button class="chip-btn active" type="button" data-conn-sort="default" title="按核心返回顺序">默认</button>
                 <button class="chip-btn" type="button" data-conn-sort="speed" title="按当前网速从高到低排序">按网速</button>
+                <button class="chip-btn" type="button" data-conn-sort="idle" title="按空闲时间从长到短排序">按空闲</button>
               </div>
             </div>
           </div>
@@ -241,6 +263,7 @@ export function renderConnections(container, ctx) {
     search: container.querySelector('#conn-search'),
     filters: container.querySelector('#conn-filters'),
     closeAll: container.querySelector('#conn-close-all'),
+    closeIdle: container.querySelector('#conn-close-idle'),
     count: container.querySelector('#conn-count'),
     downloadTotal: container.querySelector('#conn-download-total'),
     uploadTotal: container.querySelector('#conn-upload-total'),
@@ -279,13 +302,17 @@ export function renderConnections(container, ctx) {
   let failureReported = false;
   let closingAll = false;
   const closing = new Set();
+  const activity = new Map();
+  const IDLE_THRESHOLD = 30;
   const controller = new AbortController();
 
   function filtered() {
     const needle = search.trim().toLowerCase();
     const list = connections.filter((connection) => {
       const kind = String(connection?.metadata?.network || '').toLowerCase();
-      if (network !== 'all' && kind !== network) return false;
+      const dns = isDnsConnection(connection);
+      if (network === 'dns' && !dns) return false;
+      if (network !== 'all' && network !== 'dns' && (dns || kind !== network)) return false;
       if (!needle) return true;
       return connectionText(connection).includes(needle);
     });
@@ -300,8 +327,19 @@ export function renderConnections(container, ctx) {
           (Number(b.download) || 0) + (Number(b.upload) || 0);
         return bTraffic - aTraffic;
       });
+    } else if (connectionSort === 'idle') {
+      list.sort((a, b) => idleSeconds(b) - idleSeconds(a));
     }
     return list;
+  }
+
+  function idleSeconds(connection) {
+    const item = activity.get(String(connection?.id));
+    return item ? Math.max(0, (Date.now() - item.lastActivity) / 1000) : 0;
+  }
+
+  function isIdle(connection) {
+    return idleSeconds(connection) >= IDLE_THRESHOLD;
   }
 
   function renderRow(connection) {
@@ -349,6 +387,7 @@ export function renderConnections(container, ctx) {
     const totalTraffic =
       (Number(connection?.download) || 0) + (Number(connection?.upload) || 0);
     const rate = connectionRates.get(String(connection.id));
+    const idle = idleSeconds(connection);
     const badgeText =
       (String(source).replace(/^www\./i, '').trim()[0] || '?').toUpperCase();
     const meta = [];
@@ -418,6 +457,10 @@ export function renderConnections(container, ctx) {
         h('span', {
           class: 'conn-entry-traffic-sub',
           text: `↓ ${formatSpeed(rate?.download || 0)}  ↑ ${formatSpeed(rate?.upload || 0)}`,
+        }),
+        h('span', {
+          class: `conn-entry-idle${idle >= IDLE_THRESHOLD ? ' is-idle' : ''}`,
+          text: formatIdle(idle),
         }),
       ),
     );
@@ -512,6 +555,11 @@ export function renderConnections(container, ctx) {
       );
     }
     refs.closeAll.disabled = connections.length === 0 || closingAll;
+    const idleCount = connections.filter(isIdle).length;
+    refs.closeIdle.disabled = idleCount === 0 || closingAll;
+    refs.closeIdle.title = idleCount
+      ? `关闭 ${idleCount} 条空闲超过 ${IDLE_THRESHOLD} 秒的连接`
+      : `没有超过 ${IDLE_THRESHOLD} 秒未产生流量的连接`;
     const visible = filtered();
     refs.listMeta.textContent = `显示 ${formatNumber(visible.length)} 条 · 活跃 ${formatNumber(connections.length)} 条`;
 
@@ -581,6 +629,39 @@ export function renderConnections(container, ctx) {
     }
   }
 
+  async function closeIdle() {
+    if (closingAll) return;
+    const idle = connections.filter(isIdle);
+    if (idle.length === 0) return;
+    const ok = await confirmDialog({
+      title: '清理空闲连接',
+      message: `确定关闭 ${formatNumber(idle.length)} 条超过 ${IDLE_THRESHOLD} 秒没有流量的连接吗？长连接可能会被客户端重新建立。`,
+      confirmLabel: '清理空闲',
+      danger: true,
+    });
+    if (!ok) return;
+    closingAll = true;
+    setButtonBusy(refs.closeIdle, true, '清理中…');
+    try {
+      for (const connection of idle) {
+        try {
+          await ctx.api.closeConnection(connection.id);
+        } catch (error) {
+          if (!isAbortError(error)) throw error;
+        }
+      }
+      const ids = new Set(idle.map((connection) => String(connection.id)));
+      connections = connections.filter((connection) => !ids.has(String(connection.id)));
+      toast(`已清理 ${idle.length} 条空闲连接。`, 'success');
+    } catch (error) {
+      if (!isAbortError(error)) toast(error?.message || '无法清理空闲连接。', 'error');
+    } finally {
+      closingAll = false;
+      if (!destroyed) setButtonBusy(refs.closeIdle, false);
+      if (!destroyed) render();
+    }
+  }
+
   refs.search.addEventListener('input', () => {
     search = refs.search.value;
     render();
@@ -595,6 +676,7 @@ export function renderConnections(container, ctx) {
     render();
   });
   refs.closeAll.addEventListener('click', () => closeAll());
+  refs.closeIdle.addEventListener('click', () => closeIdle());
   refs.hostSort.addEventListener('click', (event) => {
     const button = event.target.closest('[data-host-sort]');
     if (!button) return;
@@ -604,8 +686,9 @@ export function renderConnections(container, ctx) {
   refs.connSort.addEventListener('click', (event) => {
     const button = event.target.closest('[data-conn-sort]');
     if (!button) return;
-    connectionSort =
-      button.dataset.connSort === 'speed' ? 'speed' : 'default';
+    connectionSort = ['speed', 'idle'].includes(button.dataset.connSort)
+      ? button.dataset.connSort
+      : 'default';
     render();
   });
   refs.rows.addEventListener('click', (event) => {
@@ -637,8 +720,17 @@ export function renderConnections(container, ctx) {
             const download = Number(connection.download) || 0;
             const upload = Number(connection.upload) || 0;
             nextConnections.set(id, { download, upload });
+            const previous = previousConnections.get(id);
+            const existingActivity = activity.get(id);
+            if (!existingActivity) {
+              activity.set(id, { lastActivity: now });
+            } else if (
+              previous &&
+              (download > previous.download || upload > previous.upload)
+            ) {
+              existingActivity.lastActivity = now;
+            }
             if (connectionSeconds > 0) {
-              const previous = previousConnections.get(id);
               if (previous) {
                 const downloadRate = Math.max(
                   0,
@@ -655,6 +747,9 @@ export function renderConnections(container, ctx) {
                 });
               }
             }
+          }
+          for (const id of activity.keys()) {
+            if (!nextConnections.has(id)) activity.delete(id);
           }
           previousConnections = nextConnections;
           previousConnectionsAt = now;

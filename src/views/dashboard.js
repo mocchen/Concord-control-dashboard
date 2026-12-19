@@ -104,6 +104,28 @@ const PRIMARY_SERVICES = ALL_SERVICES.filter((service) =>
 
 const RULE_FALLBACK_GROUPS = ['漏网之鱼', 'Final', 'MATCH'];
 
+const SPLIT_TEST_SITES = [
+  { id: 'alibaba', name: '阿里巴巴', host: 'www.alibaba.com', category: '国内', groups: ['直连'] },
+  { id: 'netease', name: '网易', host: 'www.163.com', category: '国内', groups: ['直连'] },
+  { id: 'bytedance', name: '字节跳动', host: 'www.bytedance.com', category: '国内', groups: ['直连'] },
+  { id: 'tencent', name: '腾讯', host: 'www.tencent.com', category: '国内', groups: ['直连'] },
+  { id: 'qualcomm-cn', name: 'Qualcomm 中国网络', host: 'www.qualcomm.cn', category: '国内', groups: ['直连'] },
+  { id: 'cloudflare-cn', name: 'Cloudflare 中国网络', host: 'cloudflare.cn', category: '国内', groups: ['直连'] },
+  { id: 'bilibili', name: 'Bilibili', host: 'www.bilibili.com', category: '国内', groups: ['Bilibili'] },
+  { id: 'cloudflare', name: 'Cloudflare', host: 'www.cloudflare.com', category: '国际', groups: ['默认代理'] },
+  { id: 'discord', name: 'Discord', host: 'discord.com', category: '国际', groups: ['默认代理'] },
+  { id: 'visa', name: 'Visa', host: 'www.visa.com', category: '国际', groups: ['默认代理'] },
+  { id: 'x', name: 'X', host: 'x.com', category: '国际', groups: ['默认代理'] },
+  { id: 'medium', name: 'Medium', host: 'medium.com', category: '国际', groups: ['默认代理'] },
+  { id: 'chatgpt', name: 'ChatGPT', host: 'chatgpt.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'sora', name: 'Sora', host: 'sora.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'openai', name: 'OpenAI', host: 'openai.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'claude', name: 'Claude', host: 'claude.ai', category: '国际 AI', groups: ['AI'] },
+  { id: 'grok', name: 'Grok', host: 'grok.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'anthropic', name: 'Anthropic', host: 'anthropic.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'perplexity', name: 'Perplexity', host: 'www.perplexity.ai', category: '国际 AI', groups: ['AI'] },
+];
+
 function visibleGroups(proxies, mode) {
   return visibleProxyGroups(proxies, mode);
 }
@@ -148,6 +170,17 @@ function connectionTarget(connection) {
 function connectionExit(connection) {
   const chain = connection?.chains ?? [];
   return chain[0] || 'DIRECT';
+}
+
+function splitRoute(connection) {
+  const metadata = connection?.metadata ?? {};
+  const inbound = String(metadata.inboundName || '').toLowerCase();
+  const port = String(metadata.destinationPort || '');
+  if (inbound.includes('dns') || port === '53') return 'dns';
+  const exit = String(connection?.chains?.[0] || 'DIRECT').toUpperCase();
+  if (['DIRECT', 'PASS', 'COMPATIBLE'].includes(exit)) return 'direct';
+  if (exit) return 'proxy';
+  return 'unknown';
 }
 
 export function renderDashboard(container, ctx) {
@@ -312,6 +345,14 @@ export function renderDashboard(container, ctx) {
         </div>
         <div class="group-list" id="dash-groups"></div>
       </section>
+
+      <section class="card span-12 split-card">
+        <div class="card-header">
+          <div class="card-label">${icon('route', 16)} <span>网站分流检测</span></div>
+          <span class="split-meta" id="dash-split-meta">基于当前连接统计</span>
+        </div>
+        <div class="split-test-list" id="dash-split-tests"></div>
+      </section>
     </div>`;
 
   const refs = {
@@ -352,6 +393,8 @@ export function renderDashboard(container, ctx) {
     connRows: container.querySelector('#dash-conn-rows'),
     groupCount: container.querySelector('#dash-group-count'),
     groups: container.querySelector('#dash-groups'),
+    splitTests: container.querySelector('#dash-split-tests'),
+    splitMeta: container.querySelector('#dash-split-meta'),
   };
 
   let destroyed = false;
@@ -361,7 +404,13 @@ export function renderDashboard(container, ctx) {
   let tunBusy = false;
   let reportedFailure = false;
   let serviceDrawer = null;
+  let groupDrawer = null;
   let serviceResults = {};
+  let connectionFilter = 'all';
+  let connectionSort = 'default';
+  let previousConnectionSnapshot = new Map();
+  let previousConnectionSnapshotAt = 0;
+  let connectionRates = new Map();
   const serviceBusy = new Set();
   let ipInfoBusy = false;
   let ipInfo = null;
@@ -820,6 +869,10 @@ export function renderDashboard(container, ctx) {
     const exit = connectionExit(connection);
     const exitLabel = displayNameFor(exit);
     const flagIcon = flagIconElement(exit, { className: 'conn-flag' });
+    const rate = connectionRates.get(String(connection.id)) || {
+      download: 0,
+      upload: 0,
+    };
     const row = h('div', { class: 'conn-row' });
     row.append(
       h(
@@ -835,8 +888,36 @@ export function renderDashboard(container, ctx) {
         flagIcon,
         h('span', { class: 'conn-exit-name', text: exitLabel }),
       ),
-      h('div', { class: 'conn-mono', text: formatBytes(connection?.download) }),
-      h('div', { class: 'conn-mono', text: formatBytes(connection?.upload) }),
+      h(
+        'div',
+        {
+          class: 'conn-mono conn-traffic-cell',
+          title: `累计下载 ${formatBytes(connection?.download)} · 当前速度 ${formatSpeed(rate.download)}`,
+        },
+        h('span', {
+          class: 'conn-traffic-total',
+          text: formatBytes(connection?.download),
+        }),
+        h('span', {
+          class: 'conn-traffic-rate',
+          text: formatSpeed(rate.download),
+        }),
+      ),
+      h(
+        'div',
+        {
+          class: 'conn-mono conn-traffic-cell',
+          title: `累计上传 ${formatBytes(connection?.upload)} · 当前速度 ${formatSpeed(rate.upload)}`,
+        },
+        h('span', {
+          class: 'conn-traffic-total',
+          text: formatBytes(connection?.upload),
+        }),
+        h('span', {
+          class: 'conn-traffic-rate',
+          text: formatSpeed(rate.upload),
+        }),
+      ),
     );
     return row;
   }
@@ -845,33 +926,51 @@ export function renderDashboard(container, ctx) {
     const connections = data.connections ?? [];
     const tcp = connections.filter((connection) => connection?.metadata?.network === 'tcp').length;
     const udp = connections.filter((connection) => connection?.metadata?.network === 'udp').length;
+    const button = (value, label) => h('button', {
+      class: `conn-tab${connectionFilter === value ? ' active' : ''}`,
+      type: 'button',
+      dataset: { connFilter: value },
+      text: label,
+    });
     refs.connTabs.replaceChildren(
-      h('span', { class: 'conn-tab active' }, `${formatNumber(connections.length)} 活跃`),
-      h('span', { class: 'conn-tab' }, `${formatNumber(tcp)} TCP`),
-      h('span', { class: 'conn-tab' }, `${formatNumber(udp)} UDP`),
+      button('all', `${formatNumber(connections.length)} 活跃`),
+      button('tcp', `${formatNumber(tcp)} TCP`),
+      button('udp', `${formatNumber(udp)} UDP`),
+      h('span', { class: 'conn-tab-spacer' }),
+      h('button', {
+        class: `conn-tab sort${connectionSort === 'download' ? ' active' : ''}`,
+        type: 'button',
+        dataset: { connSort: 'download' },
+        text: '↓ 下载',
+      }),
+      h('button', {
+        class: `conn-tab sort${connectionSort === 'upload' ? ' active' : ''}`,
+        type: 'button',
+        dataset: { connSort: 'upload' },
+        text: '↑ 上传',
+      }),
     );
   }
 
   function renderConnections() {
     renderTabs();
-    const connections = data.connections ?? [];
+    let connections = (data.connections ?? []).filter((connection) => {
+      if (connectionFilter === 'all') return true;
+      return String(connection?.metadata?.network || '').toLowerCase() === connectionFilter;
+    });
+    if (connectionSort !== 'default') {
+      const field = connectionSort === 'upload' ? 'upload' : 'download';
+      connections = [...connections].sort(
+        (a, b) => (Number(b?.[field]) || 0) - (Number(a?.[field]) || 0),
+      );
+    }
     if (connections.length === 0) {
       refs.connRows.replaceChildren(
         emptyState('connections', '暂无活跃连接', '客户端产生流量后会显示在这里。'),
       );
       return;
     }
-    refs.connRows.replaceChildren(...connections.slice(0, 5).map(connectionRow));
-    if (connections.length > 5) {
-      const extra = connections.length - 5;
-      refs.connRows.append(
-        h(
-          'div',
-          { class: 'conn-more' },
-          `完整视图中还有 ${formatNumber(extra)} 条连接`,
-        ),
-      );
-    }
+    refs.connRows.replaceChildren(...connections.map(connectionRow));
   }
 
   function renderGroups() {
@@ -884,14 +983,14 @@ export function renderDashboard(container, ctx) {
       return;
     }
     refs.groups.replaceChildren(
-      ...groups.slice(0, 4).map((group) => {
+      ...groups.map((group) => {
         const now = group.now || '—';
         const nowLabel = group.now ? displayNameFor(group.now) : now;
         const row = h('button', {
           class: 'group-row',
           type: 'button',
-          dataset: { nav: 'proxies' },
-          title: `打开 ${group.name}`,
+          dataset: { groupSelect: group.name },
+          title: `切换 ${group.name}`,
         });
         row.append(
           groupIconElement(group, { size: 18 }),
@@ -913,6 +1012,160 @@ export function renderDashboard(container, ctx) {
     );
   }
 
+  function renderSplitTraffic() {
+    refs.splitTests.replaceChildren(
+      ...SPLIT_TEST_SITES.map((site) => {
+        const group = serviceGroupFor(site);
+        const target = serviceTargetNode(site);
+        const route = !target
+          ? { label: '未匹配', tone: 'unknown' }
+          : ['DIRECT', 'PASS', 'COMPATIBLE'].includes(target.toUpperCase())
+            ? { label: '直连', tone: 'direct' }
+            : { label: '代理', tone: 'proxy' };
+        return h(
+          'div',
+          { class: 'split-test-row' },
+          h('span', { class: `split-test-dot ${route.tone}` }),
+          h('span', { class: 'split-test-site', text: site.name, title: site.host }),
+          h('span', { class: `split-test-category ${site.category.includes('国内') ? 'domestic' : 'foreign'}`, text: site.category }),
+          h('span', { class: 'split-test-group', text: group?.name || '未匹配' }),
+          h('span', { class: `split-test-route ${route.tone}`, text: route.label }),
+          h('span', { class: 'split-test-node', text: target ? displayNameFor(target) : '—', title: target || '' }),
+        );
+      }),
+    );
+    refs.splitMeta.textContent = `固定检测 ${SPLIT_TEST_SITES.length} 个网站 · 依据当前规则组`;
+  }
+
+  function groupIsSelectable(group) {
+    return group?.type === 'Selector' || Object.prototype.hasOwnProperty.call(group ?? {}, 'fixed');
+  }
+
+  function openGroupDrawer(groupName) {
+    if (destroyed) return;
+    const group = data.proxies[groupName];
+    if (!group || !Array.isArray(group.all)) return;
+    closeGroupDrawer({ immediate: true });
+
+    const backdrop = h('div', { class: 'drawer-backdrop' });
+    const panel = h('aside', {
+      class: 'group-drawer',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': `切换 ${group.name}`,
+    });
+    const closeButton = h('button', {
+      class: 'icon-btn subtle compact',
+      type: 'button',
+      'aria-label': '关闭代理组选择',
+      title: '关闭',
+      html: icon('x', 20),
+    });
+    const body = h('div', { class: 'group-drawer-body' });
+    const current = () => data.proxies[group.name]?.now || '';
+    const selectable = groupIsSelectable(group);
+
+    function renderDrawer() {
+      const now = current();
+      body.replaceChildren(
+        ...group.all.map((name) => {
+          const member = data.proxies[name];
+          const selected = now === name;
+          const item = h('button', {
+            class: `group-drawer-item${selected ? ' selected' : ''}${selectable ? '' : ' readonly'}`,
+            type: 'button',
+            dataset: { member: name },
+            disabled: !selectable,
+            title: selectable ? `选择 ${name}` : '该代理组会自动选择节点',
+          });
+          const avatar = Array.isArray(member?.all)
+            ? groupIconElement(member, { size: 18 })
+            : flagIconElement(name, { className: 'group-drawer-flag' }) ||
+              h('span', { class: 'group-drawer-initial', text: initialsFor(name) });
+          item.append(
+            avatar,
+            h(
+              'span',
+              { class: 'group-drawer-info' },
+              h('span', { class: 'group-drawer-name', text: displayNameFor(name), title: name }),
+              h('span', { class: 'group-drawer-type', text: member?.type || (Array.isArray(member?.all) ? '代理组' : '节点') }),
+            ),
+            selected ? h('span', { class: 'group-drawer-check', html: icon('check', 16) }) : null,
+          );
+          return item;
+        }),
+      );
+    }
+
+    panel.append(
+      h(
+        'div',
+        { class: 'group-drawer-head' },
+        h(
+          'div',
+          { class: 'group-drawer-title' },
+          groupIconElement(group, { size: 22 }),
+          h('span', { text: group.name }),
+        ),
+        closeButton,
+      ),
+      h('div', { class: 'group-drawer-sub', text: selectable ? '选择一个节点作为当前出口' : '该代理组会自动选择节点' }),
+      body,
+    );
+
+    const onKey = (event) => {
+      if (event.key === 'Escape') closeGroupDrawer();
+    };
+    closeButton.addEventListener('click', () => closeGroupDrawer());
+    backdrop.addEventListener('click', () => closeGroupDrawer());
+    body.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-member]');
+      if (!button || !selectable) return;
+      const name = button.dataset.member;
+      if (current() === name) return;
+      button.disabled = true;
+      try {
+        await ctx.api.selectProxy(group.name, name);
+        group.now = name;
+        renderStatic();
+        renderDrawer();
+        toast(`已选择 ${displayNameFor(name)}。`, 'success', { duration: 1600 });
+      } catch (error) {
+        toast(error?.message || '无法切换节点。', 'error');
+        renderDrawer();
+      }
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.append(backdrop, panel);
+    document.body.classList.add('drawer-open');
+    groupDrawer = { backdrop, panel, onKey };
+    renderDrawer();
+    requestAnimationFrame(() => {
+      if (!groupDrawer) return;
+      backdrop.classList.add('open');
+      panel.classList.add('open');
+    });
+    closeButton.focus();
+  }
+
+  function closeGroupDrawer({ immediate = false } = {}) {
+    if (!groupDrawer) return;
+    const drawer = groupDrawer;
+    groupDrawer = null;
+    document.removeEventListener('keydown', drawer.onKey);
+    document.body.classList.remove('drawer-open');
+    const remove = () => {
+      drawer.backdrop.remove();
+      drawer.panel.remove();
+    };
+    if (immediate) remove();
+    else {
+      drawer.backdrop.classList.remove('open');
+      drawer.panel.classList.remove('open');
+      window.setTimeout(remove, 220);
+    }
+  }
+
   function renderStatic() {
     setRunning(Boolean(data.version));
     renderStatusCard();
@@ -920,15 +1173,41 @@ export function renderDashboard(container, ctx) {
     renderConfigControls();
     renderMemory();
     renderGroups();
-    renderTraffic();
+    renderSplitTraffic();
   }
 
   function renderConnectionSnapshot(snapshot) {
-    data.connections = Array.isArray(snapshot?.connections) ? snapshot.connections : [];
+    const connections = Array.isArray(snapshot?.connections) ? snapshot.connections : [];
+    const now = Date.now();
+    const nextSnapshot = new Map();
+    const nextRates = new Map();
+    const seconds = previousConnectionSnapshotAt
+      ? (now - previousConnectionSnapshotAt) / 1000
+      : 0;
+    for (const connection of connections) {
+      const id = String(connection.id);
+      const download = Number(connection.download) || 0;
+      const upload = Number(connection.upload) || 0;
+      nextSnapshot.set(id, { download, upload });
+      if (seconds > 0) {
+        const previous = previousConnectionSnapshot.get(id);
+        if (previous) {
+          nextRates.set(id, {
+            download: Math.max(0, (download - previous.download) / seconds),
+            upload: Math.max(0, (upload - previous.upload) / seconds),
+          });
+        }
+      }
+    }
+    previousConnectionSnapshot = nextSnapshot;
+    previousConnectionSnapshotAt = now;
+    connectionRates = nextRates;
+    data.connections = connections;
     data.traffic.upTotal = Number(snapshot?.uploadTotal) || data.traffic.upTotal;
     data.traffic.downTotal = Number(snapshot?.downloadTotal) || data.traffic.downTotal;
     if (!data.memory) data.memory = Number(snapshot?.memory) || 0;
     renderConnections();
+    renderSplitTraffic();
     renderMemory();
     renderTraffic();
   }
@@ -1046,7 +1325,7 @@ export function renderDashboard(container, ctx) {
 
   const staticTimer = window.setInterval(() => {
     loadStatic();
-  }, 8000);
+  }, 15_000);
 
   const serviceTimer = window.setInterval(() => {
     if (destroyed) return;
@@ -1058,6 +1337,12 @@ export function renderDashboard(container, ctx) {
   const ipTimer = window.setInterval(loadIpInfo, 300_000);
 
   container.addEventListener('click', async (event) => {
+    const groupSelect = event.target.closest('[data-group-select]');
+    if (groupSelect) {
+      event.preventDefault();
+      openGroupDrawer(groupSelect.dataset.groupSelect);
+      return;
+    }
     const navigation = event.target.closest('[data-nav]');
     if (navigation) {
       event.preventDefault();
@@ -1144,6 +1429,17 @@ export function renderDashboard(container, ctx) {
     }
   });
 
+  refs.connTabs.addEventListener('click', (event) => {
+    const filter = event.target.closest('[data-conn-filter]');
+    const sort = event.target.closest('[data-conn-sort]');
+    if (filter) connectionFilter = filter.dataset.connFilter;
+    if (sort) {
+      connectionSort =
+        connectionSort === sort.dataset.connSort ? 'default' : sort.dataset.connSort;
+    }
+    if (filter || sort) renderConnections();
+  });
+
   refs.ip.addEventListener('click', toggleIpVisibility);
   refs.ip.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -1159,6 +1455,7 @@ export function renderDashboard(container, ctx) {
   return () => {
     destroyed = true;
     closeServiceDrawer({ immediate: true });
+    closeGroupDrawer({ immediate: true });
     window.clearInterval(staticTimer);
     window.clearInterval(serviceTimer);
     window.clearInterval(ipTimer);
