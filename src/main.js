@@ -1,6 +1,13 @@
 import { ClashApi, ApiError } from './api.js';
 import { brandMark, icon } from './icons.js';
 import {
+  getLanguage,
+  initI18n,
+  setLanguage,
+  t,
+  translateTree,
+} from './i18n.js';
+import {
   apiDisplay,
   isAbortError,
   normalizeApiBase,
@@ -128,6 +135,7 @@ function shellMarkup() {
               <span class="status-dot"></span>
               <span id="status-text">连接中</span>
             </button>
+            <button class="icon-btn lang-btn" id="lang-btn" type="button" title="切换语言" aria-label="切换语言"></button>
             <button class="icon-btn" id="theme-btn" type="button" aria-label="切换主题"></button>
           </div>
         </header>
@@ -154,6 +162,7 @@ function cacheElements() {
   els.statusDot = els.statusPill.querySelector('.status-dot');
   els.statusText = document.getElementById('status-text');
   els.themeBtn = document.getElementById('theme-btn');
+  els.langBtn = document.getElementById('lang-btn');
 }
 
 function bindEvents() {
@@ -172,6 +181,7 @@ function bindEvents() {
   els.apiCard.addEventListener('click', () => openConnectionModal());
   els.statusPill.addEventListener('click', () => openConnectionModal());
   els.themeBtn.addEventListener('click', toggleTheme);
+  els.langBtn.addEventListener('click', toggleLanguage);
   mediaTheme.addEventListener('change', () => {
     if (state.themeMode === 'system') applyTheme();
   });
@@ -310,6 +320,27 @@ function applyTheme() {
   );
 }
 
+function renderLanguageButton() {
+  const english = getLanguage() === 'en';
+  els.langBtn.textContent = english ? '中' : 'EN';
+  els.langBtn.title = english ? 'Switch to Chinese' : 'Switch to English';
+  els.langBtn.setAttribute(
+    'aria-label',
+    english ? 'Switch to Chinese' : 'Switch to English',
+  );
+}
+
+function toggleLanguage() {
+  setLanguage(getLanguage() === 'en' ? 'zh' : 'en');
+  renderLanguageButton();
+  document.title = t(`${routeById(state.route).label} · 控制面板`);
+  applyTheme();
+  renderSidebarState();
+  renderStatus();
+  translateTree(document.body);
+  renderLanguageButton();
+}
+
 function setThemeMode(mode) {
   if (!['system', 'light', 'dark'].includes(mode)) return;
   state.themeMode = mode;
@@ -374,7 +405,7 @@ function openConnectionModal({ firstRun = false } = {}) {
   const submit = h('button', {
     class: 'btn primary connect-submit',
     type: 'submit',
-    html: `${icon('bolt', 17)}<span>连接</span>`,
+    html: `${icon('bolt', 17)}<span>连接核心</span>`,
   });
   const cancel = h('button', {
     class: 'btn ghost',
@@ -398,7 +429,7 @@ function openConnectionModal({ firstRun = false } = {}) {
     actions,
   );
   const modal = openModal({
-    title: firstRun ? '欢迎使用 Concord 控制面板' : '连接',
+    title: firstRun ? '欢迎使用 Concord 控制面板' : '连接设置',
     content: form,
     size: 'sm',
     dismissible: !firstRun,
@@ -514,7 +545,7 @@ function mountView() {
   const route = routeById(state.route);
   renderNavActive();
   els.pageTitle.textContent = route.label;
-  document.title = `${route.label} · Concord 控制面板`;
+  document.title = t(`${route.label} · 控制面板`);
   els.view.replaceChildren();
   els.view.classList.remove('view-enter');
   // Restart the entry animation on each navigation.
@@ -523,6 +554,7 @@ function mountView() {
 
   if (!state.api) {
     renderDisconnected();
+    translateTree(els.view);
     return;
   }
   try {
@@ -534,6 +566,7 @@ function mountView() {
       h('div', { class: 'card error-card' }, h('h2', { text: '无法打开该页面' }), h('p', { text: String(problem?.message ?? problem) })),
     );
   }
+  translateTree(els.view);
 }
 
 async function boot() {
@@ -589,6 +622,7 @@ async function boot() {
 
 async function start() {
   const app = document.getElementById('app');
+  initI18n();
   const queryTheme = new URLSearchParams(location.search).get('theme');
   if (['system', 'light', 'dark'].includes(queryTheme)) {
     state.themeMode = queryTheme;
@@ -600,6 +634,9 @@ async function start() {
   renderSidebarState();
   applyTheme();
   renderStatus();
+  renderLanguageButton();
+  translateTree(document.body);
+  renderLanguageButton();
   await boot();
 }
 

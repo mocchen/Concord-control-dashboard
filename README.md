@@ -5,7 +5,7 @@
 
 项目没有前端构建步骤，也没有运行时依赖。界面只使用原生 ES modules 和 CSS，可以直接由任意静态文件服务器托管，后续也可以原样复制到核心的 UI 目录中。
 
-当前界面为中文。
+界面支持中文和 English：点击右上角的 `EN / 中` 按钮即可切换，选择会保存在浏览器中。也可以用 `?lang=en` 或 `?lang=zh` 指定初始语言。
 
 ## 截图
 
@@ -47,7 +47,7 @@ log-level: info
 node dev-server.mjs --port 8787
 ```
 
-打开 <http://127.0.0.1:8787>，在连接弹窗中填写 API 地址和密钥。也可以用 `?api=http://127.0.0.1:9090` 传入地址；如果页面与 API 同源，会优先自动识别。`?theme=light`、`?theme=dark` 或 `?theme=system` 可以指定初始外观。
+打开 <http://127.0.0.1:8787>，在连接弹窗中填写 API 地址和密钥。也可以用 `?api=http://127.0.0.1:9090` 传入地址；如果页面与 API 同源，会优先自动识别。`?theme=light`、`?theme=dark` 或 `?theme=system` 可以指定初始外观，`?lang=en` 或 `?lang=zh` 可以指定初始语言。
 
 API 地址保存在 `localStorage`。勾选“在此设备上记住该连接”时密钥保存在 `localStorage`，否则只保存在 `sessionStorage`。面板通过 `Authorization: Bearer …` 携带密钥，不会把密钥放进 API URL。
 

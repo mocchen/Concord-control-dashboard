@@ -1,5 +1,6 @@
 import { ApiStream } from '../api.js';
 import { icon } from '../icons.js';
+import { t } from '../i18n.js';
 import { emptyState, h, toast } from '../ui.js';
 import {
   formatClock,
@@ -254,16 +255,18 @@ export function renderLogs(container, ctx) {
     }
     const now = new Date();
     const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
-    const header = [
-      '# Concord 日志',
-      `# 导出时间：${now.toLocaleString()}`,
-      `# 日志级别：${levelLabel(level)}（核心配置）`,
-      `# 条数：${visible.length}`,
-      '',
-    ].join('\n');
+    const header = t(
+      [
+        '# Concord 日志',
+        `# 导出时间：${now.toLocaleString()}`,
+        `# 日志级别：${levelLabel(level)}（核心配置）`,
+        `# 条数：${visible.length}`,
+        '',
+      ].join('\n'),
+    );
     const lines = visible.map(
       (entry) =>
-        `[${formatClock(entry.time)}] [${levelLabel(entry.type)}] ${entry.payload}`,
+        `[${formatClock(entry.time)}] [${t(levelLabel(entry.type))}] ${entry.payload}`,
     );
     const blob = new Blob([`${header}${lines.join('\n')}\n`], {
       type: 'text/plain;charset=utf-8',
