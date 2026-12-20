@@ -59,14 +59,6 @@ function connectionText(connection) {
     .toLowerCase();
 }
 
-function isDnsConnection(connection) {
-  const metadata = connection?.metadata ?? {};
-  return (
-    String(metadata.inboundName || '').toLowerCase().includes('dns') ||
-    String(metadata.destinationPort || '') === '53'
-  );
-}
-
 function formatIdle(seconds) {
   const total = Math.max(0, Math.floor(Number(seconds) || 0));
   if (total < 10) return '活跃';
@@ -161,7 +153,6 @@ export function renderConnections(container, ctx) {
             <button class="chip-btn active" type="button" data-network="all">全部</button>
             <button class="chip-btn" type="button" data-network="tcp">TCP</button>
             <button class="chip-btn" type="button" data-network="udp">UDP</button>
-            <button class="chip-btn" type="button" data-network="dns">DNS</button>
           </div>
           <button class="btn ghost danger-text" id="conn-close-all" type="button" disabled>
             ${icon('trash', 16)}<span>全部关闭</span>
@@ -310,9 +301,7 @@ export function renderConnections(container, ctx) {
     const needle = search.trim().toLowerCase();
     const list = connections.filter((connection) => {
       const kind = String(connection?.metadata?.network || '').toLowerCase();
-      const dns = isDnsConnection(connection);
-      if (network === 'dns' && !dns) return false;
-      if (network !== 'all' && network !== 'dns' && (dns || kind !== network)) return false;
+      if (network !== 'all' && kind !== network) return false;
       if (!needle) return true;
       return connectionText(connection).includes(needle);
     });

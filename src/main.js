@@ -1,4 +1,4 @@
-import { ClashApi, ApiError } from './api.js';
+import { ClashApi, ApiError } from './api.js?v=20261220-14';
 import { brandMark, icon } from './icons.js';
 import {
   getLanguage,
@@ -6,7 +6,7 @@ import {
   setLanguage,
   t,
   translateTree,
-} from './i18n.js';
+} from './i18n.js?v=20261220-17';
 import {
   apiDisplay,
   isAbortError,
@@ -21,9 +21,9 @@ import {
 } from './ui.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderProxies } from './views/proxies.js?v=20261220-8';
-import { renderConnections } from './views/connections.js';
+import { renderConnections } from './views/connections.js?v=20261220-12';
 import { renderLogs } from './views/logs.js';
-import { renderTools } from './views/tools.js';
+import { renderTools } from './views/tools.js?v=20261220-17';
 
 const KEYS = {
   api: 'concord.dashboard.api',
@@ -66,6 +66,7 @@ const state = {
   cleanup: null,
   healthTimer: null,
   healthBusy: false,
+  connectionPromptPending: false,
 };
 
 const els = {};
@@ -277,6 +278,7 @@ async function checkHealth({ timeout = 8000 } = {}) {
   try {
     const version = await state.api.version({ timeout });
     state.version = version;
+    state.connectionPromptPending = false;
     setOnline(true);
     return true;
   } catch (error) {
@@ -285,15 +287,31 @@ async function checkHealth({ timeout = 8000 } = {}) {
   }
 }
 
+function promptConnectionIfNeeded() {
+  if (!state.connectionPromptPending || document.querySelector('.modal-backdrop')) {
+    return false;
+  }
+  state.connectionPromptPending = false;
+  openConnectionModal({
+    initialError: '无法连接核心，请检查 API 地址和密钥。',
+  });
+  return true;
+}
+
 async function runHealthCheck() {
   if (state.healthBusy || !state.api) return;
   state.healthBusy = true;
   const wasOnline = state.online;
   try {
     const ok = await checkHealth({ timeout: 9000 });
-    if (ok && wasOnline === false && !document.querySelector('.modal-backdrop')) {
-      toast('已重新连接到 Concord。', 'success');
-      mountView();
+    if (ok) {
+      if (wasOnline === false && !document.querySelector('.modal-backdrop')) {
+        toast('已重新连接到 Concord。', 'success');
+        mountView();
+      }
+    } else {
+      if (wasOnline !== false) state.connectionPromptPending = true;
+      promptConnectionIfNeeded();
     }
   } finally {
     state.healthBusy = false;
@@ -369,7 +387,7 @@ function field(label, control, hint = '') {
   return wrapper;
 }
 
-function openConnectionModal({ firstRun = false } = {}) {
+function openConnectionModal({ firstRun = false, initialError = '' } = {}) {
   const apiInput = h('input', {
     class: 'input',
     id: 'connect-api',
@@ -402,6 +420,10 @@ function openConnectionModal({ firstRun = false } = {}) {
     h('span', { text: '在此设备上记住该连接' }),
   );
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  if (initialError) {
+    error.textContent = initialError;
+    error.hidden = false;
+  }
   const submit = h('button', {
     class: 'btn primary connect-submit',
     type: 'submit',
@@ -461,6 +483,7 @@ function openConnectionModal({ firstRun = false } = {}) {
       state.remember = rememberValue;
       state.api = probe;
       state.version = version;
+      state.connectionPromptPending = false;
       persistConnection(base, secret, rememberValue);
       setOnline(true);
       updateApiCard();
@@ -615,7 +638,8 @@ async function boot() {
     renderStatus();
     openConnectionModal({ firstRun: true });
   } else if (state.online === false) {
-    toast('无法连接核心，请检查 API 地址和密钥。', 'error');
+    state.connectionPromptPending = true;
+    promptConnectionIfNeeded();
   }
   state.healthTimer = setInterval(runHealthCheck, 10_000);
 }

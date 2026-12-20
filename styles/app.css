@@ -3323,6 +3323,7 @@ span.flag-icon {
 
 .tool-actions-card,
 .tool-geo-card,
+.tool-dns-card,
 .tool-test-card,
 .tools-grid > .tool-card:last-child {
   grid-column: span 2;
@@ -3473,6 +3474,80 @@ span.flag-icon {
   height: 36px;
   padding: 0 14px;
   border-radius: 12px;
+}
+
+.tool-dns-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.tool-dns-row .tool-field {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.tool-dns-row .tool-dns-kind {
+  flex: 0 0 96px;
+}
+
+.tool-dns-row .tool-dns-server {
+  flex: 0 1 150px;
+}
+
+.tool-dns-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: 14px;
+}
+
+.tool-dns-result[hidden] {
+  display: none;
+}
+
+.tool-dns-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-dns-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tool-dns-answer {
+  display: grid;
+  grid-template-columns: minmax(3.4em, auto) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 10.5px;
+}
+
+.tool-dns-type {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.tool-dns-data {
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.tool-dns-ttl,
+.tool-dns-empty {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .theme-options {
@@ -4205,6 +4280,7 @@ span.flag-icon {
 
   .tool-actions-card,
   .tool-geo-card,
+  .tool-dns-card,
   .tool-test-card,
   .tools-grid > .tool-card:last-child {
     grid-column: auto;

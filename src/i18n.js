@@ -406,6 +406,22 @@ const DICTIONARY = {
   '更新中…': 'Updating…',
   'Geo 资源已更新。': 'Geo resources updated.',
   '更新 Geo 资源失败。': 'Failed to update Geo resources.',
+  'DNS 查询': 'DNS lookup',
+  '通过核心的 DNS 解析器查询域名解析结果，不会修改 DNS 缓存。':
+    'Resolve a domain through the core DNS resolver without changing the DNS cache.',
+  '域名': 'Domain',
+  '类型': 'Type',
+  'DNS 记录类型': 'DNS record type',
+  '查询': 'Query',
+  '查询中…': 'Querying…',
+  '请输入要查询的域名。': 'Enter a domain to query.',
+  '没有返回解析记录。': 'No DNS records returned.',
+  'DNS 查询失败。': 'DNS lookup failed.',
+  'DNS 服务器': 'DNS server',
+  '核心 DNS': 'Core DNS',
+  '阿里 DNS': 'Ali DNS',
+  'Cloudflare DNS': 'Cloudflare DNS',
+  'Google DNS': 'Google DNS',
 
   // Punctuation used by interpolated messages
   '。': '.',

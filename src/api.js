@@ -300,6 +300,11 @@ export class ClashApi {
     });
   }
 
+  dnsQuery(name, type = 'A', options = {}) {
+    const query = new URLSearchParams({ name, type });
+    return this.request(`/dns/query?${query}`, options);
+  }
+
   async ping(options) {
     const started = performance.now();
     await this.version({ timeout: 8000, ...options });

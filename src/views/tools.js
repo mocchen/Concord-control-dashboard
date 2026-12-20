@@ -20,6 +20,39 @@ const GEO_RESOURCES = [
   { key: 'asn', title: 'ASN 数据库', detail: 'MMDB', icon: 'layers' },
 ];
 
+const DNS_PROVIDERS = {
+  core: { label: '核心 DNS' },
+  ali: { label: '阿里 DNS', url: 'https://dns.alidns.com/resolve' },
+  cloudflare: { label: 'Cloudflare DNS', url: 'https://cloudflare-dns.com/dns-query' },
+  google: { label: 'Google DNS', url: 'https://dns.google/resolve' },
+};
+
+async function dohQuery(provider, name, type) {
+  const endpoint = new URL(provider.url);
+  endpoint.searchParams.set('name', name);
+  endpoint.searchParams.set('type', type);
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 10_000);
+  try {
+    const response = await fetch(endpoint, {
+      headers: { Accept: 'application/dns-json' },
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('DNS 查询失败。');
+    return await response.json();
+  } catch (error) {
+    if (timedOut) throw new Error('DNS 查询失败。');
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 function safeHttpUrl(value) {
   const text = String(value ?? '').trim();
   if (!text) return '';
@@ -119,6 +152,44 @@ export function renderTools(container, ctx) {
         <p class="tool-hint">留空使用默认链接 ${DEFAULT_TEST_URL}。自定义后，代理页测速和“测试全部代理组”都会使用该链接。</p>
       </section>
 
+      <section class="card tool-card tool-dns-card">
+        <div class="card-header">
+          <div class="card-label">${icon('search', 16)} DNS 查询</div>
+        </div>
+        <form class="tool-test-form" id="tool-dns-form">
+          <div class="tool-dns-row">
+            <label class="field tool-field tool-dns-name">
+              <span class="field-label">域名</span>
+              <input class="input" id="tool-dns-name" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="example.com">
+            </label>
+            <label class="field tool-field tool-dns-kind">
+              <span class="field-label">类型</span>
+              <select class="input" id="tool-dns-type" aria-label="DNS 记录类型">
+                <option value="A">A</option>
+                <option value="AAAA">AAAA</option>
+                <option value="CNAME">CNAME</option>
+                <option value="TXT">TXT</option>
+                <option value="MX">MX</option>
+              </select>
+            </label>
+            <label class="field tool-field tool-dns-server">
+              <span class="field-label">DNS 服务器</span>
+              <select class="input" id="tool-dns-server" aria-label="DNS 服务器">
+                <option value="core">核心 DNS</option>
+                <option value="ali">阿里 DNS</option>
+                <option value="cloudflare">Cloudflare DNS</option>
+                <option value="google">Google DNS</option>
+              </select>
+            </label>
+          </div>
+          <div class="tool-form-actions">
+            <button class="btn primary" type="submit" id="tool-dns-submit">${icon('search', 15)}<span>查询</span></button>
+          </div>
+        </form>
+        <div class="tool-dns-result" id="tool-dns-result" hidden></div>
+        <p class="tool-hint">通过核心的 DNS 解析器查询域名解析结果，不会修改 DNS 缓存。</p>
+      </section>
+
       <section class="card tool-card tool-actions-card">
         <div class="card-header">
           <div class="card-label">${icon('bolt', 16)} 快捷操作</div>
@@ -158,11 +229,70 @@ export function renderTools(container, ctx) {
     testUrlInput: container.querySelector('#tool-test-url'),
     testUrlReset: container.querySelector('#tool-test-url-reset'),
     testUrlState: container.querySelector('#tool-test-url-state'),
+    dnsForm: container.querySelector('#tool-dns-form'),
+    dnsName: container.querySelector('#tool-dns-name'),
+    dnsType: container.querySelector('#tool-dns-type'),
+    dnsServer: container.querySelector('#tool-dns-server'),
+    dnsSubmit: container.querySelector('#tool-dns-submit'),
+    dnsResult: container.querySelector('#tool-dns-result'),
   };
 
   let destroyed = false;
   let geoConfigs = null;
   let geoLoading = false;
+  const DNS_STATUS = {
+    0: 'NOERROR',
+    1: 'FORMERR',
+    2: 'SERVFAIL',
+    3: 'NXDOMAIN',
+    4: 'NOTIMP',
+    5: 'REFUSED',
+  };
+  const DNS_TYPES = {
+    1: 'A',
+    2: 'NS',
+    5: 'CNAME',
+    6: 'SOA',
+    12: 'PTR',
+    15: 'MX',
+    16: 'TXT',
+    28: 'AAAA',
+    33: 'SRV',
+    65: 'HTTPS',
+    255: 'ANY',
+  };
+
+  function renderDnsResult(payload) {
+    const answers = Array.isArray(payload?.Answer) ? payload.Answer : [];
+    const status = Number(payload?.Status);
+    const heading = h(
+      'div',
+      { class: 'tool-dns-status' },
+      h('span', { class: 'tool-chip' }, DNS_STATUS[status] || `STATUS ${payload?.Status ?? '—'}`),
+    );
+    if (!answers.length) {
+      heading.append(h('span', { class: 'tool-dns-empty', text: '没有返回解析记录。' }));
+    }
+    const nodes = [heading];
+    refs.dnsResult.replaceChildren(...nodes);
+    if (answers.length) {
+      const list = h('div', { class: 'tool-dns-answers' });
+      for (const answer of answers) {
+        const type = DNS_TYPES[Number(answer?.type)] || String(answer?.type ?? '?');
+        list.append(
+          h(
+            'div',
+            { class: 'tool-dns-answer' },
+            h('span', { class: 'tool-dns-type', text: type }),
+            h('span', { class: 'tool-dns-data', text: String(answer?.data ?? '—') }),
+            h('span', { class: 'tool-dns-ttl', text: answer?.TTL != null ? `TTL ${answer.TTL}s` : '' }),
+          ),
+        );
+      }
+      refs.dnsResult.append(list);
+    }
+    refs.dnsResult.hidden = false;
+  }
 
   function renderConnection() {
     refs.endpoint.textContent = ctx.settings.apiBase
@@ -429,6 +559,32 @@ export function renderTools(container, ctx) {
     ctx.setTestUrl('');
     renderTestUrl();
     toast('已恢复默认测速链接。', 'success');
+  });
+  refs.dnsForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (refs.dnsSubmit.disabled) return;
+    const name = refs.dnsName.value.trim().replace(/\.$/, '');
+    if (!name) {
+      toast('请输入要查询的域名。', 'error');
+      refs.dnsName.focus();
+      return;
+    }
+    const type = refs.dnsType.value;
+    const provider = DNS_PROVIDERS[refs.dnsServer.value] || DNS_PROVIDERS.core;
+    setButtonBusy(refs.dnsSubmit, true, '查询中…');
+    refs.dnsResult.hidden = true;
+    try {
+      const result = provider.url
+        ? await dohQuery(provider, name, type)
+        : await ctx.api.dnsQuery(name, type, { timeout: 10_000 });
+      if (!destroyed) renderDnsResult(result);
+    } catch (error) {
+      if (!destroyed && !isAbortError(error)) {
+        toast(error?.message || 'DNS 查询失败。', 'error');
+      }
+    } finally {
+      if (!destroyed) setButtonBusy(refs.dnsSubmit, false);
+    }
   });
   refs.geoUpdate.addEventListener('click', async () => {
     if (refs.geoUpdate.disabled) return;
