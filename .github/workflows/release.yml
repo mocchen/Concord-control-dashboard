@@ -1,0 +1,53 @@
+name: Release dashboard
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v2026.12.21'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check dashboard scripts
+        run: |
+          node --check src/main.js
+          node --check src/api.js
+          node --check src/views/tools.js
+          node --test tests/*.test.mjs
+
+      - name: Build dashboard zip
+        run: |
+          set -euo pipefail
+          archive="concord-control-dashboard-${TAG}.zip"
+          zip -r "$archive" index.html src styles assets README.md -x '**/.*'
+          unzip -l "$archive" | tail -20
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="concord-control-dashboard-${TAG}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$archive" --clobber
+          else
+            gh release create "$TAG" "$archive" --title "$TAG" --generate-notes
+          fi
