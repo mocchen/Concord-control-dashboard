@@ -8,6 +8,8 @@ import {
 import {
   apiDisplay,
   DEFAULT_TEST_URL,
+  formatBytes,
+  formatNumber,
   isAbortError,
   normalizeTestUrl,
 } from '../utils.js';
@@ -190,6 +192,32 @@ export function renderTools(container, ctx) {
         <p class="tool-hint">通过核心的 DNS 解析器查询域名解析结果，不会修改 DNS 缓存。</p>
       </section>
 
+      <section class="card tool-card tool-providers-card" id="tool-providers">
+        <div class="card-header">
+          <div class="card-label">${icon('layers', 16)} 提供者</div>
+          <button class="btn ghost tool-card-btn" id="tool-providers-refresh" type="button">${icon('refresh', 14)}<span>刷新</span></button>
+        </div>
+        <div class="providers-block">
+          <div class="providers-head">
+            <span class="providers-title">代理提供者</span>
+            <span class="tool-chip" id="tool-proxy-providers-count">—</span>
+          </div>
+          <div class="provider-list" id="tool-proxy-providers">
+            <div class="geo-empty">正在加载提供者…</div>
+          </div>
+        </div>
+        <div class="providers-block">
+          <div class="providers-head">
+            <span class="providers-title">规则提供者</span>
+            <span class="tool-chip" id="tool-rule-providers-count">—</span>
+          </div>
+          <div class="provider-list" id="tool-rule-providers">
+            <div class="geo-empty">正在加载提供者…</div>
+          </div>
+        </div>
+        <p class="tool-hint">提供者由核心从订阅或远程规则源加载。手动更新会重新下载；健康检查会触发核心重新测速。</p>
+      </section>
+
       <section class="card tool-card tool-actions-card">
         <div class="card-header">
           <div class="card-label">${icon('bolt', 16)} 快捷操作</div>
@@ -235,11 +263,22 @@ export function renderTools(container, ctx) {
     dnsServer: container.querySelector('#tool-dns-server'),
     dnsSubmit: container.querySelector('#tool-dns-submit'),
     dnsResult: container.querySelector('#tool-dns-result'),
+    providersRefresh: container.querySelector('#tool-providers-refresh'),
+    proxyProviders: container.querySelector('#tool-proxy-providers'),
+    ruleProviders: container.querySelector('#tool-rule-providers'),
+    proxyProvidersCount: container.querySelector('#tool-proxy-providers-count'),
+    ruleProvidersCount: container.querySelector('#tool-rule-providers-count'),
   };
 
   let destroyed = false;
   let geoConfigs = null;
   let geoLoading = false;
+  let proxyProviders = {};
+  let ruleProviders = {};
+  let proxyProvidersError = '';
+  let ruleProvidersError = '';
+  let providersLoading = false;
+  const providerBusy = new Set();
   const DNS_STATUS = {
     0: 'NOERROR',
     1: 'FORMERR',
@@ -422,6 +461,233 @@ export function renderTools(container, ctx) {
       }
     } finally {
       geoLoading = false;
+    }
+  }
+
+  function formatUpdatedAt(value) {
+    if (!value || String(value).startsWith('0001-01-01')) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+  }
+
+  function subscriptionText(info) {
+    if (!info || typeof info !== 'object') return '';
+    const total = Number(info.Total) || 0;
+    if (total <= 0) return '';
+    const used = (Number(info.Upload) || 0) + (Number(info.Download) || 0);
+    let text = `已用 ${formatBytes(used)} / ${formatBytes(total)}`;
+    const expire = Number(info.Expire) || 0;
+    if (expire > 0) {
+      const millis = expire > 1e12 ? expire : expire * 1000;
+      text += ` · 到期 ${new Date(millis).toLocaleDateString()}`;
+    }
+    return text;
+  }
+
+  function providerButton(kind, name, action, label, iconName) {
+    const busy = providerBusy.has(`${action}:${kind}:${name}`);
+    const button = h('button', {
+      class: 'btn ghost provider-btn',
+      type: 'button',
+      dataset: { providerAction: action, providerKind: kind, providerName: name },
+      disabled: busy,
+    });
+    if (busy) {
+      button.append(
+        h('span', { class: 'button-spinner' }),
+        h('span', { text: '处理中…' }),
+      );
+    } else {
+      button.append(h('span', { html: icon(iconName, 14) }), h('span', { text: label }));
+    }
+    return button;
+  }
+
+  function proxyProviderRow(provider) {
+    const name = provider?.name || '';
+    const members = Array.isArray(provider?.proxies) ? provider.proxies : [];
+    const meta = [`${formatNumber(members.length)} 个节点`];
+    const updated = formatUpdatedAt(provider?.updatedAt);
+    if (updated) meta.push(`更新于 ${updated}`);
+    const subscription = subscriptionText(provider?.subscriptionInfo);
+    if (subscription) meta.push(subscription);
+    return h(
+      'div',
+      { class: 'provider-row', dataset: { providerRow: name } },
+      h(
+        'div',
+        { class: 'provider-main' },
+        h(
+          'div',
+          { class: 'provider-title' },
+          h('span', { class: 'provider-name', text: name, title: name }),
+          provider?.vehicleType
+            ? h('span', { class: 'tool-chip', text: provider.vehicleType })
+            : null,
+        ),
+        h('div', { class: 'provider-meta', text: meta.join(' · '), title: meta.join('\n') }),
+      ),
+      h(
+        'div',
+        { class: 'provider-actions' },
+        providerButton('proxy', name, 'health', '健康检查', 'activity'),
+        providerButton('proxy', name, 'update', '更新', 'download'),
+      ),
+    );
+  }
+
+  function ruleProviderRow(provider) {
+    const name = provider?.name || '';
+    const meta = [`${formatNumber(Number(provider?.ruleCount) || 0)} 条规则`];
+    const updated = formatUpdatedAt(provider?.updatedAt);
+    if (updated) meta.push(`更新于 ${updated}`);
+    return h(
+      'div',
+      { class: 'provider-row', dataset: { providerRow: name } },
+      h(
+        'div',
+        { class: 'provider-main' },
+        h(
+          'div',
+          { class: 'provider-title' },
+          h('span', { class: 'provider-name', text: name, title: name }),
+          provider?.behavior ? h('span', { class: 'tool-chip', text: provider.behavior }) : null,
+          provider?.format ? h('span', { class: 'tool-chip', text: provider.format }) : null,
+        ),
+        h('div', { class: 'provider-meta', text: meta.join(' · '), title: meta.join('\n') }),
+      ),
+      h(
+        'div',
+        { class: 'provider-actions' },
+        providerButton('rule', name, 'update', '更新', 'download'),
+      ),
+    );
+  }
+
+  function renderProxyProviders() {
+    const list = Object.values(proxyProviders).filter(
+      (provider) => provider && provider.name && provider.name !== 'default',
+    );
+    refs.proxyProvidersCount.textContent = formatNumber(list.length);
+    if (proxyProvidersError) {
+      refs.proxyProviders.replaceChildren(
+        h('div', { class: 'geo-empty', text: proxyProvidersError }),
+      );
+      return;
+    }
+    if (list.length === 0) {
+      refs.proxyProviders.replaceChildren(
+        h('div', { class: 'geo-empty', text: '没有代理提供者。' }),
+      );
+      return;
+    }
+    refs.proxyProviders.replaceChildren(...list.map(proxyProviderRow));
+  }
+
+  function renderRuleProviders() {
+    const list = Object.values(ruleProviders).filter(
+      (provider) => provider && provider.name,
+    );
+    refs.ruleProvidersCount.textContent = formatNumber(list.length);
+    if (ruleProvidersError) {
+      refs.ruleProviders.replaceChildren(
+        h('div', { class: 'geo-empty', text: ruleProvidersError }),
+      );
+      return;
+    }
+    if (list.length === 0) {
+      refs.ruleProviders.replaceChildren(
+        h('div', { class: 'geo-empty', text: '没有规则提供者。' }),
+      );
+      return;
+    }
+    refs.ruleProviders.replaceChildren(...list.map(ruleProviderRow));
+  }
+
+  async function loadProviders({ quiet = false } = {}) {
+    if (providersLoading || destroyed) return;
+    providersLoading = true;
+    try {
+      const [proxyResult, ruleResult] = await Promise.allSettled([
+        ctx.api.proxyProviders({ timeout: 15_000 }),
+        ctx.api.ruleProviders({ timeout: 15_000 }),
+      ]);
+      if (proxyResult.status === 'fulfilled') {
+        proxyProviders = proxyResult.value || {};
+        proxyProvidersError = '';
+      } else {
+        proxyProvidersError = proxyResult.reason?.message || '无法读取代理提供者。';
+      }
+      if (ruleResult.status === 'fulfilled') {
+        ruleProviders = ruleResult.value || {};
+        ruleProvidersError = '';
+      } else {
+        ruleProvidersError = ruleResult.reason?.message || '无法读取规则提供者。';
+      }
+      if (!destroyed) {
+        renderProxyProviders();
+        renderRuleProviders();
+      }
+      if (!quiet) {
+        if (proxyResult.status === 'rejected' && !isAbortError(proxyResult.reason)) {
+          toast(proxyProvidersError, 'error');
+        }
+        if (ruleResult.status === 'rejected' && !isAbortError(ruleResult.reason)) {
+          toast(ruleProvidersError, 'error');
+        }
+      }
+    } finally {
+      providersLoading = false;
+    }
+  }
+
+  async function updateProvider(kind, name) {
+    const busyKey = `update:${kind}:${name}`;
+    if (providerBusy.has(busyKey)) return;
+    providerBusy.add(busyKey);
+    renderProxyProviders();
+    renderRuleProviders();
+    try {
+      if (kind === 'proxy') {
+        await ctx.api.updateProxyProvider(name, { timeout: 180_000 });
+      } else {
+        await ctx.api.updateRuleProvider(name, { timeout: 180_000 });
+      }
+      if (!destroyed) {
+        toast('提供者已更新。', 'success');
+        await loadProviders({ quiet: true });
+      }
+    } catch (error) {
+      if (!destroyed && !isAbortError(error)) {
+        toast(error?.message || '提供者更新失败。', 'error');
+      }
+    } finally {
+      providerBusy.delete(busyKey);
+      if (!destroyed) {
+        renderProxyProviders();
+        renderRuleProviders();
+      }
+    }
+  }
+
+  async function healthCheckProvider(name) {
+    const busyKey = `health:proxy:${name}`;
+    if (providerBusy.has(busyKey)) return;
+    providerBusy.add(busyKey);
+    renderProxyProviders();
+    try {
+      await ctx.api.healthCheckProxyProvider(name, { timeout: 180_000 });
+      if (!destroyed) {
+        toast('健康检查已触发。', 'success');
+        await loadProviders({ quiet: true });
+      }
+    } catch (error) {
+      if (!destroyed && !isAbortError(error)) {
+        toast(error?.message || '健康检查失败。', 'error');
+      }
+    } finally {
+      providerBusy.delete(busyKey);
+      if (!destroyed) renderProxyProviders();
     }
   }
 
@@ -613,6 +879,22 @@ export function renderTools(container, ctx) {
     const button = event.target.closest('[data-action]');
     if (button) runAction(button, button.dataset.action);
   });
+  refs.providersRefresh.addEventListener('click', () => loadProviders());
+  refs.proxyProviders.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-provider-action]');
+    if (!button) return;
+    const action = button.dataset.providerAction;
+    const name = button.dataset.providerName;
+    if (action === 'update') updateProvider('proxy', name);
+    else if (action === 'health') healthCheckProvider(name);
+  });
+  refs.ruleProviders.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-provider-action]');
+    if (!button) return;
+    if (button.dataset.providerAction === 'update') {
+      updateProvider('rule', button.dataset.providerName);
+    }
+  });
 
   buildActions();
   renderConnection();
@@ -620,6 +902,7 @@ export function renderTools(container, ctx) {
   renderVersion(ctx.version);
   renderTestUrl();
   loadGeo();
+  loadProviders();
 
   (async () => {
     try {

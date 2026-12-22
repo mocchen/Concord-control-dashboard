@@ -1,4 +1,4 @@
-import { ClashApi, ApiError } from './api.js?v=20261220-14';
+import { ClashApi, ApiError } from './api.js?v=20261220-18';
 import { brandMark, icon } from './icons.js';
 import {
   getLanguage,
@@ -6,7 +6,7 @@ import {
   setLanguage,
   t,
   translateTree,
-} from './i18n.js?v=20261220-17';
+} from './i18n.js?v=20261220-18';
 import {
   apiDisplay,
   isAbortError,
@@ -20,10 +20,11 @@ import {
   toast,
 } from './ui.js';
 import { renderDashboard } from './views/dashboard.js';
-import { renderProxies } from './views/proxies.js?v=20261220-8';
-import { renderConnections } from './views/connections.js?v=20261220-12';
+import { renderProxies } from './views/proxies.js?v=20261220-18';
+import { renderConnections } from './views/connections.js?v=20261220-18';
 import { renderLogs } from './views/logs.js';
-import { renderTools } from './views/tools.js?v=20261220-17';
+import { renderRules } from './views/rules.js?v=20261220-18';
+import { renderTools } from './views/tools.js?v=20261220-18';
 
 const KEYS = {
   api: 'concord.dashboard.api',
@@ -38,6 +39,7 @@ const ROUTES = [
   { id: 'dashboard', label: '仪表盘', icon: 'dashboard', render: renderDashboard },
   { id: 'proxies', label: '代理', icon: 'globe', render: renderProxies },
   { id: 'connections', label: '连接', icon: 'connections', render: renderConnections },
+  { id: 'rules', label: '规则', icon: 'list', render: renderRules },
   { id: 'logs', label: '日志', icon: 'logs', render: renderLogs },
   { id: 'tools', label: '工具', icon: 'tools', render: renderTools },
 ];

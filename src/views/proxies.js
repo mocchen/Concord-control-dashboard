@@ -78,6 +78,7 @@ export function renderProxies(container, ctx) {
   const testing = new Set();
   const expanded = new Set();
   const selecting = new Set();
+  const unfixing = new Set();
   const twoColumnQuery = window.matchMedia('(min-width: 760px)');
   const threeColumnQuery = window.matchMedia('(min-width: 1280px)');
 
@@ -213,6 +214,19 @@ export function renderProxies(container, ctx) {
       h(
         'span',
         { class: 'group-actions' },
+        group.fixed
+          ? h('button', {
+              class: 'icon-btn subtle compact group-unfix',
+              type: 'button',
+              dataset: { unfixGroup: group.name },
+              title: '取消固定',
+              'aria-label': `取消固定：${group.name}`,
+              disabled: unfixing.has(group.name),
+              html: unfixing.has(group.name)
+                ? '<span class="mini-spinner"></span>'
+                : icon('x', 15),
+            })
+          : null,
         h('button', {
           class: 'icon-btn subtle compact',
           type: 'button',
@@ -374,6 +388,26 @@ export function renderProxies(container, ctx) {
     }
   }
 
+  async function unfixGroup(groupName) {
+    if (unfixing.has(groupName)) return;
+    unfixing.add(groupName);
+    render();
+    try {
+      await ctx.api.unfixProxy(groupName);
+      const group = proxies[groupName];
+      if (group) delete group.fixed;
+      toast(`已取消固定：${groupName}。`, 'success', { duration: 2200 });
+      await loadProxies({ quiet: true });
+    } catch (error) {
+      if (!destroyed && !isAbortError(error)) {
+        toast(error?.message || '无法取消固定。', 'error');
+      }
+    } finally {
+      unfixing.delete(groupName);
+      if (!destroyed) render();
+    }
+  }
+
   async function testNode(groupName, nodeName) {
     const key = `node:${nodeName}`;
     if (testing.has(key)) return;
@@ -510,6 +544,12 @@ export function renderProxies(container, ctx) {
     if (testGroupButton) {
       event.stopPropagation();
       testGroup(testGroupButton.dataset.testGroup);
+      return;
+    }
+    const unfixButton = event.target.closest('[data-unfix-group]');
+    if (unfixButton) {
+      event.stopPropagation();
+      unfixGroup(unfixButton.dataset.unfixGroup);
       return;
     }
     const collapseButton = event.target.closest('[data-collapse]');

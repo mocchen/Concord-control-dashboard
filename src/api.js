@@ -68,6 +68,24 @@ export class ClashApi {
     return headers;
   }
 
+  /**
+   * Build a WebSocket URL for Concord's streaming endpoints. Browsers cannot
+   * set an Authorization header on a WebSocket handshake, so the controller
+   * accepts the secret as a `token` query parameter for those requests.
+   */
+  websocketUrl(path, params = {}) {
+    const suffix = path.startsWith('/') ? path : `/${path}`;
+    const url = new URL(suffix, this.baseUrl || window.location.origin);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+    if (this.secret) url.searchParams.set('token', this.secret);
+    return url.toString();
+  }
+
   async request(
     path,
     { method = 'GET', body, signal, timeout = 10_000 } = {},
@@ -266,6 +284,68 @@ export class ClashApi {
   async rules(options) {
     const answer = await this.request('/rules', options);
     return answer?.rules ?? [];
+  }
+
+  disableRules(updates, options) {
+    return this.request('/rules/disable', {
+      ...options,
+      method: 'PATCH',
+      body: updates,
+    });
+  }
+
+  async proxyProviders(options) {
+    const answer = await this.request('/providers/proxies', options);
+    return answer?.providers ?? {};
+  }
+
+  updateProxyProvider(name, options) {
+    return this.request(`/providers/proxies/${encodeURIComponent(name)}`, {
+      ...options,
+      method: 'PUT',
+    });
+  }
+
+  healthCheckProxyProvider(name, options) {
+    return this.request(
+      `/providers/proxies/${encodeURIComponent(name)}/healthcheck`,
+      options,
+    );
+  }
+
+  async delayProxyProviderMember(
+    provider,
+    name,
+    { url = DEFAULT_TEST_URL, timeout = 5000, ...options } = {},
+  ) {
+    const query = new URLSearchParams({
+      timeout: String(timeout),
+      url,
+    });
+    const answer = await this.request(
+      `/providers/proxies/${encodeURIComponent(provider)}/${encodeURIComponent(name)}/healthcheck?${query}`,
+      options,
+    );
+    return Number(answer?.delay);
+  }
+
+  async ruleProviders(options) {
+    const answer = await this.request('/providers/rules', options);
+    return answer?.providers ?? {};
+  }
+
+  updateRuleProvider(name, options) {
+    return this.request(`/providers/rules/${encodeURIComponent(name)}`, {
+      ...options,
+      method: 'PUT',
+    });
+  }
+
+  unfixProxy(name, options) {
+    return this.request(`/proxies/${encodeURIComponent(name)}`, {
+      ...options,
+      method: 'DELETE',
+    });
   }
 
   connections(options) {

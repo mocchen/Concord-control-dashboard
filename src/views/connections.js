@@ -687,82 +687,88 @@ export function renderConnections(container, ctx) {
 
   render();
 
-  (async () => {
+  function applySnapshot(snapshot) {
+    if (destroyed || !snapshot) return;
+    connections = Array.isArray(snapshot.connections) ? snapshot.connections : [];
+    const nextUploadTotal = Number(snapshot.uploadTotal) || 0;
+    const nextDownloadTotal = Number(snapshot.downloadTotal) || 0;
+    const now = Date.now();
+    const nextConnections = new Map();
+    const nextRates = new Map();
+    const connectionSeconds = previousConnectionsAt
+      ? (now - previousConnectionsAt) / 1000
+      : 0;
+    for (const connection of connections) {
+      const id = String(connection.id);
+      const download = Number(connection.download) || 0;
+      const upload = Number(connection.upload) || 0;
+      nextConnections.set(id, { download, upload });
+      const previous = previousConnections.get(id);
+      const existingActivity = activity.get(id);
+      if (!existingActivity) {
+        activity.set(id, { lastActivity: now });
+      } else if (
+        previous &&
+        (download > previous.download || upload > previous.upload)
+      ) {
+        existingActivity.lastActivity = now;
+      }
+      if (connectionSeconds > 0 && previous) {
+        const downloadRate = Math.max(
+          0,
+          (download - previous.download) / connectionSeconds,
+        );
+        const uploadRate = Math.max(
+          0,
+          (upload - previous.upload) / connectionSeconds,
+        );
+        nextRates.set(id, {
+          download: downloadRate,
+          upload: uploadRate,
+          total: downloadRate + uploadRate,
+        });
+      }
+    }
+    for (const id of activity.keys()) {
+      if (!nextConnections.has(id)) activity.delete(id);
+    }
+    previousConnections = nextConnections;
+    previousConnectionsAt = now;
+    connectionRates = nextRates;
+    if (lastSnapshot) {
+      const seconds = (now - lastSnapshot.time) / 1000;
+      if (seconds > 0) {
+        const uploadDelta = nextUploadTotal - lastSnapshot.upload;
+        const downloadDelta = nextDownloadTotal - lastSnapshot.download;
+        upRate = uploadDelta >= 0 ? uploadDelta / seconds : 0;
+        downRate = downloadDelta >= 0 ? downloadDelta / seconds : 0;
+      }
+    }
+    lastSnapshot = {
+      upload: nextUploadTotal,
+      download: nextDownloadTotal,
+      time: now,
+    };
+    uploadTotal = nextUploadTotal;
+    downloadTotal = nextDownloadTotal;
+    memory = Number(snapshot.memory) || 0;
+    failureReported = false;
+    render();
+  }
+
+  let socket = null;
+  let socketTimer = null;
+  let socketAttempts = 0;
+  let polling = false;
+
+  async function pollLoop() {
     while (!destroyed && !controller.signal.aborted) {
       try {
         const snapshot = await ctx.api.connections({
           signal: controller.signal,
           timeout: 8000,
         });
-        if (!destroyed && snapshot) {
-          connections = Array.isArray(snapshot.connections) ? snapshot.connections : [];
-          const nextUploadTotal = Number(snapshot.uploadTotal) || 0;
-          const nextDownloadTotal = Number(snapshot.downloadTotal) || 0;
-          const now = Date.now();
-          const nextConnections = new Map();
-          const nextRates = new Map();
-          const connectionSeconds = previousConnectionsAt
-            ? (now - previousConnectionsAt) / 1000
-            : 0;
-          for (const connection of connections) {
-            const id = String(connection.id);
-            const download = Number(connection.download) || 0;
-            const upload = Number(connection.upload) || 0;
-            nextConnections.set(id, { download, upload });
-            const previous = previousConnections.get(id);
-            const existingActivity = activity.get(id);
-            if (!existingActivity) {
-              activity.set(id, { lastActivity: now });
-            } else if (
-              previous &&
-              (download > previous.download || upload > previous.upload)
-            ) {
-              existingActivity.lastActivity = now;
-            }
-            if (connectionSeconds > 0) {
-              if (previous) {
-                const downloadRate = Math.max(
-                  0,
-                  (download - previous.download) / connectionSeconds,
-                );
-                const uploadRate = Math.max(
-                  0,
-                  (upload - previous.upload) / connectionSeconds,
-                );
-                nextRates.set(id, {
-                  download: downloadRate,
-                  upload: uploadRate,
-                  total: downloadRate + uploadRate,
-                });
-              }
-            }
-          }
-          for (const id of activity.keys()) {
-            if (!nextConnections.has(id)) activity.delete(id);
-          }
-          previousConnections = nextConnections;
-          previousConnectionsAt = now;
-          connectionRates = nextRates;
-          if (lastSnapshot) {
-            const seconds = (now - lastSnapshot.time) / 1000;
-            if (seconds > 0) {
-              const uploadDelta = nextUploadTotal - lastSnapshot.upload;
-              const downloadDelta = nextDownloadTotal - lastSnapshot.download;
-              upRate = uploadDelta >= 0 ? uploadDelta / seconds : 0;
-              downRate = downloadDelta >= 0 ? downloadDelta / seconds : 0;
-            }
-          }
-          lastSnapshot = {
-            upload: nextUploadTotal,
-            download: nextDownloadTotal,
-            time: now,
-          };
-          uploadTotal = nextUploadTotal;
-          downloadTotal = nextDownloadTotal;
-          memory = Number(snapshot.memory) || 0;
-          failureReported = false;
-          render();
-        }
+        applySnapshot(snapshot);
       } catch (error) {
         if (destroyed || controller.signal.aborted || isAbortError(error)) break;
         if (!failureReported) {
@@ -781,10 +787,95 @@ export function renderConnections(container, ctx) {
         break;
       }
     }
-  })();
+  }
+
+  // Concord pushes connection snapshots over WebSocket; fall back to the
+  // one-second poll when the socket cannot be opened (for example behind a
+  // reverse proxy that does not forward Upgrade requests).
+  function startPolling() {
+    if (polling || destroyed || controller.signal.aborted) return;
+    if (socket) {
+      const old = socket;
+      socket = null;
+      try {
+        old.close();
+      } catch {
+        // Already closed.
+      }
+    }
+    window.clearTimeout(socketTimer);
+    socketTimer = null;
+    polling = true;
+    pollLoop();
+  }
+
+  function startRealtime() {
+    if (destroyed || controller.signal.aborted || polling) return;
+    if (typeof WebSocket === 'undefined') {
+      startPolling();
+      return;
+    }
+    let url;
+    try {
+      url = ctx.api.websocketUrl('/connections', { interval: 1000 });
+    } catch {
+      startPolling();
+      return;
+    }
+    let ws;
+    try {
+      ws = new WebSocket(url);
+    } catch {
+      startPolling();
+      return;
+    }
+    socket = ws;
+    let opened = false;
+    ws.onopen = () => {
+      if (socket !== ws) return;
+      opened = true;
+      socketAttempts = 0;
+      failureReported = false;
+    };
+    ws.onmessage = (event) => {
+      if (socket !== ws || destroyed) return;
+      try {
+        const snapshot = JSON.parse(event.data);
+        applySnapshot(snapshot);
+      } catch {
+        // Ignore a malformed frame; the next snapshot replaces it.
+      }
+    };
+    ws.onerror = () => {};
+    ws.onclose = () => {
+      if (socket !== ws) return;
+      socket = null;
+      if (destroyed || controller.signal.aborted || polling) return;
+      if (!opened) {
+        socketAttempts += 1;
+        if (socketAttempts >= 2) {
+          startPolling();
+          return;
+        }
+      }
+      socketTimer = window.setTimeout(startRealtime, 800);
+    };
+  }
+
+  startRealtime();
 
   return () => {
     destroyed = true;
     controller.abort();
+    window.clearTimeout(socketTimer);
+    if (socket) {
+      const ws = socket;
+      socket = null;
+      try {
+        ws.close();
+      } catch {
+        // Already closed.
+      }
+    }
   };
 }
