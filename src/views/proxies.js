@@ -1,4 +1,5 @@
 import { icon } from '../icons.js';
+import { readCache, fetchShared } from '../page-cache.js';
 import { groupIconElement } from '../group-icon.js';
 import { flagIconElement } from '../flag-icon.js';
 import { emptyState, h, setButtonBusy, toast } from '../ui.js?v=20261225-1';
@@ -37,6 +38,11 @@ function hasDelay(delays, name) {
   return Object.prototype.hasOwnProperty.call(delays, name);
 }
 
+let cachedProxiesSnapshot = null;
+let cachedProxiesMode = 'rule';
+const sharedProxiesDelays = {};
+const rememberedExpanded = new Set();
+
 export function renderProxies(container, ctx) {
   const focusGroup = new URLSearchParams(
     location.hash.includes('?') ? location.hash.split('?')[1] : '',
@@ -70,13 +76,14 @@ export function renderProxies(container, ctx) {
   let loading = false;
   let testingAll = false;
   let failureReported = false;
-  let proxies = {};
-  let mode = 'rule';
+  const initialProxiesSnapshot = cachedProxiesSnapshot || readCache('proxies');
+  let proxies = initialProxiesSnapshot ? { ...initialProxiesSnapshot } : {};
+  let mode = cachedProxiesMode;
   let query = '';
   let focusApplied = false;
-  const delays = {};
+  const delays = sharedProxiesDelays;
   const testing = new Set();
-  const expanded = new Set();
+  const expanded = new Set(rememberedExpanded);
   const selecting = new Set();
   const unfixing = new Set();
   const twoColumnQuery = window.matchMedia('(min-width: 760px)');
@@ -105,8 +112,13 @@ export function renderProxies(container, ctx) {
 
   function toggleGroup(name) {
     const nextExpanded = !expanded.has(name);
-    if (nextExpanded) expanded.add(name);
-    else expanded.delete(name);
+    if (nextExpanded) {
+      expanded.add(name);
+      rememberedExpanded.add(name);
+    } else {
+      expanded.delete(name);
+      rememberedExpanded.delete(name);
+    }
     const entry = cardPool.get(name);
     if (entry && entry.el.isConnected) {
       animateCardToggle(entry, nextExpanded);
@@ -127,69 +139,125 @@ export function renderProxies(container, ctx) {
 
   function applyCollapsedInstant(entry, isCollapsed) {
     setCollapseButtonState(entry, isCollapsed);
-    if (entry.isCollapsed === isCollapsed) return;
-    if (entry.anim) {
+    if (entry.anim || entry.animInner) {
+      if (entry.isCollapsed === isCollapsed) return; // Let in-flight animation finish untouched
       entry.animToken += 1;
-      entry.anim.cancel();
+      entry.anim?.cancel();
+      entry.animInner?.cancel();
       entry.anim = null;
+      entry.animInner = null;
     }
+    if (entry.isCollapsed === isCollapsed && entry.bodyClip.hidden === isCollapsed) return;
     entry.isCollapsed = isCollapsed;
     entry.el.classList.toggle('collapsed', isCollapsed);
     entry.bodyClip.hidden = isCollapsed;
     entry.bodyClip.style.height = '';
-    entry.bodyClip.style.opacity = '';
+    entry.bodyInner.style.opacity = '';
     entry.el.style.contentVisibility = '';
   }
 
-  function animateCardToggle(entry, toExpanded) {
+  function ensureBodyFilled(entry) {
+    if (!entry.group || !Array.isArray(entry.members)) return;
+    const signature = entry.members.join('');
+    if (entry.memberSignature === signature && entry.bodyInner.childElementCount > 0) return;
+    fillBodyInner(entry, entry.group, entry.members);
+  }
+
+  function animateCardToggle(entry, toExpanded, delayMs = 0) {
     const isCollapsed = !toExpanded;
     setCollapseButtonState(entry, isCollapsed);
     const clip = entry.bodyClip;
+    const inner = entry.bodyInner;
     const card = entry.el;
     if (reduceMotionQuery.matches || typeof clip.animate !== 'function') {
       applyCollapsedInstant(entry, isCollapsed);
       return;
     }
+    // Measure visual state BEFORE cancelling running animations so rapid toggles never snap.
     const fromH = clip.hidden ? 0 : clip.getBoundingClientRect().height;
-    const fromOpacity = clip.hidden ? 0 : Number(getComputedStyle(clip).opacity) || 1;
+    const fromOpacity = clip.hidden ? 0 : Number(getComputedStyle(inner).opacity) || (toExpanded ? 0 : 1);
+    entry.animToken += 1;
     if (entry.anim) {
-      entry.animToken += 1;
       entry.anim.cancel();
       entry.anim = null;
     }
+    if (entry.animInner) {
+      entry.animInner.cancel();
+      entry.animInner = null;
+    }
+
     entry.isCollapsed = isCollapsed;
     card.style.contentVisibility = 'visible';
     card.classList.toggle('collapsed', isCollapsed);
+    if (toExpanded) ensureBodyFilled(entry);
     clip.hidden = false;
     clip.style.height = '';
-    clip.style.opacity = '';
-    const toH = toExpanded ? entry.bodyInner.offsetHeight : 0;
-    if (Math.abs(fromH - toH) < 1) {
-      clip.style.height = '';
-      clip.style.opacity = '';
+    inner.style.opacity = '';
+    const toH = toExpanded ? inner.offsetHeight : 0;
+    const startH = Math.max(0, Math.round(fromH));
+    if (Math.abs(startH - toH) < 1) {
       card.style.contentVisibility = '';
       clip.hidden = isCollapsed;
       return;
     }
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
     const anim = clip.animate(
-      [
-        { height: `${Math.max(0, Math.round(fromH))}px`, opacity: fromOpacity },
-        { height: `${Math.max(0, Math.round(toH))}px`, opacity: toExpanded ? 1 : 0 },
-      ],
-      { duration: toExpanded ? 300 : 250, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' },
+      [{ height: `${startH}px` }, { height: `${Math.max(0, toH)}px` }],
+      {
+        duration: toExpanded ? 440 : 350,
+        delay: delayMs,
+        easing,
+        fill: 'backwards',
+      },
+    );
+    const innerAnim = inner.animate(
+      [{ opacity: fromOpacity }, { opacity: toExpanded ? 1 : 0 }],
+      {
+        duration: toExpanded ? 380 : 240,
+        delay: delayMs,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'backwards',
+      },
     );
     entry.anim = anim;
-    const token = ++entry.animToken;
+    entry.animInner = innerAnim;
+    const token = entry.animToken;
     anim.finished
       .then(() => {
         if (entry.animToken !== token || destroyed) return;
         entry.anim = null;
+        entry.animInner = null;
         clip.style.height = '';
-        clip.style.opacity = '';
+        inner.style.opacity = '';
         card.style.contentVisibility = '';
         clip.hidden = isCollapsed;
       })
       .catch(() => {});
+  }
+
+  // Pre-build collapsed bodies in small time-budgeted slices so expanding never blocks on DOM creation.
+  let prewarmFrame = 0;
+  function schedulePreWarm() {
+    if (prewarmFrame || destroyed) return;
+    const step = () => {
+      prewarmFrame = 0;
+      if (destroyed) return;
+      const started = performance.now();
+      for (const entry of cardPool.values()) {
+        if (performance.now() - started > 5) break;
+        if (!entry.el.isConnected || !entry.isCollapsed || entry.anim) continue;
+        ensureBodyFilled(entry);
+        if (entry.bodyInner.childElementCount > 0) syncMemberSelection(entry, entry.group);
+      }
+      const remaining = [...cardPool.values()].some(
+        (e) =>
+          e.el.isConnected &&
+          e.isCollapsed &&
+          e.memberSignature !== (e.members || []).join(''),
+      );
+      if (remaining) prewarmFrame = requestAnimationFrame(step);
+    };
+    prewarmFrame = requestAnimationFrame(step);
   }
 
   function delayOf(name, proxy) {
@@ -394,7 +462,11 @@ export function renderProxies(container, ctx) {
         memberSignature: '',
         isCollapsed: null,
         anim: null,
+        animInner: null,
         animToken: 0,
+        group: null,
+        members: [],
+        headSignature: '',
       };
       cardPool.set(group.name, entry);
     }
@@ -440,7 +512,10 @@ export function renderProxies(container, ctx) {
 
   function render() {
     const groups = currentGroups();
-    if (focusGroup && !focusApplied) expanded.add(focusGroup);
+    if (focusGroup && !focusApplied) {
+      expanded.add(focusGroup);
+      rememberedExpanded.add(focusGroup);
+    }
     const totalNodes = Object.values(proxies).filter(
       (proxy) => !Array.isArray(proxy?.all),
     ).length;
@@ -463,23 +538,34 @@ export function renderProxies(container, ctx) {
       for (const name of members) visibleNodeNames.add(name);
       const isCollapsed = !expanded.has(group.name);
       const entry = getOrCreateCardEntry(group, members, isCollapsed);
-      const head = groupHeader(group, isCollapsed);
-      const oldHead = entry.el.querySelector('.proxy-group-head');
-      if (oldHead) oldHead.replaceWith(head);
-      else entry.el.prepend(head);
-      const memberSignature = members.join('');
-      if (entry.memberSignature !== memberSignature) {
-        fillBodyInner(entry, group, members);
-      } else {
-        syncMemberSelection(entry, group);
+      entry.group = group;
+      entry.members = members;
+      const headSig = `${group.name}|${group.type}|${group.now}|${String(group.icon || '')}|${group.fixed ? 1 : 0}|${unfixing.has(group.name) ? 1 : 0}|${isCollapsed ? 1 : 0}`;
+      if (entry.headSignature !== headSig) {
+        const head = groupHeader(group, isCollapsed);
+        const oldHead = entry.el.querySelector('.proxy-group-head');
+        if (oldHead) oldHead.replaceWith(head);
+        else entry.el.prepend(head);
+        entry.headSignature = headSig;
       }
-      applyCollapsedInstant(entry, isCollapsed);
+      if (isCollapsed) {
+        // Lazy build: collapsed bodies stay empty until expanded or pre-warmed in background.
+        if (entry.memberSignature === members.join('') && entry.bodyInner.childElementCount > 0) {
+          syncMemberSelection(entry, group);
+        }
+        applyCollapsedInstant(entry, true);
+      } else {
+        ensureBodyFilled(entry);
+        syncMemberSelection(entry, group);
+        applyCollapsedInstant(entry, false);
+      }
       cards.push(entry.el);
     }
 
     refs.summary.textContent = `${formatNumber(visibleGroups)} 个代理组 · ${formatNumber(q ? visibleNodeNames.size : totalNodes)} 个节点`;
     syncToggleAllButton();
     if (cards.length === 0) {
+      delete refs.groups.dataset.layoutKey;
       refs.groups.replaceChildren(
         emptyState(
           'globe',
@@ -492,13 +578,18 @@ export function renderProxies(container, ctx) {
       return;
     }
     const columnCount = Math.min(groupColumnCount(), cards.length);
-    const columns = Array.from({ length: columnCount }, () =>
-      h('div', { class: 'proxy-group-column' }),
-    );
-    cards.forEach((card, index) => {
-      columns[index % columnCount].append(card);
-    });
-    refs.groups.replaceChildren(...columns);
+    const layoutKey = `${columnCount}:${cards.map((c) => c.dataset.groupName).join('')}`;
+    if (refs.groups.dataset.layoutKey !== layoutKey) {
+      const columns = Array.from({ length: columnCount }, () =>
+        h('div', { class: 'proxy-group-column' }),
+      );
+      cards.forEach((card, index) => {
+        columns[index % columnCount].append(card);
+      });
+      refs.groups.replaceChildren(...columns);
+      refs.groups.dataset.layoutKey = layoutKey;
+    }
+    schedulePreWarm();
 
     if (focusGroup && !focusApplied) {
       focusApplied = true;
@@ -516,16 +607,21 @@ export function renderProxies(container, ctx) {
     loading = true;
     try {
       const [proxyResult, configResult] = await Promise.allSettled([
-        ctx.api.proxies({ timeout: 12_000 }),
-        ctx.api.configs({ timeout: 12_000 }),
+        fetchShared('proxies', () => ctx.api.proxies({ timeout: 12_000 }), { ttl: 2000 }),
+        fetchShared('configs', () => ctx.api.configs({ timeout: 12_000 }), { ttl: 5000 }),
       ]);
       if (proxyResult.status === 'rejected') throw proxyResult.reason;
       if (configResult.status === 'fulfilled') {
         mode = String(configResult.value?.mode ?? 'rule').toLowerCase();
       }
+      cachedProxiesMode = mode;
       proxyState(proxyResult.value);
+      cachedProxiesSnapshot = proxies;
       failureReported = false;
-      render();
+      const runProxyRender = () => {
+        if (!destroyed) render();
+      };
+      if (!ctx.deferDuringTransition?.(runProxyRender, 'proxies:load')) runProxyRender();
     } catch (error) {
       if (destroyed || isAbortError(error)) return;
       if (!failureReported) {
@@ -765,18 +861,20 @@ export function renderProxies(container, ctx) {
     const nextExpanded = !anyExpanded;
     if (anyExpanded) {
       expanded.clear();
+      rememberedExpanded.clear();
     } else {
-      for (const group of groups) expanded.add(group.name);
+      for (const group of groups) {
+        expanded.add(group.name);
+        rememberedExpanded.add(group.name);
+      }
     }
     syncToggleAllButton();
     let delay = 0;
     for (const group of groups) {
       const entry = cardPool.get(group.name);
       if (entry && entry.el.isConnected && entry.isCollapsed !== !nextExpanded) {
-        window.setTimeout(() => {
-          if (!destroyed) animateCardToggle(entry, nextExpanded);
-        }, delay);
-        delay += 14;
+        animateCardToggle(entry, nextExpanded, delay);
+        delay += 24;
       }
     }
   });
@@ -824,10 +922,23 @@ export function renderProxies(container, ctx) {
     matchNode(node.dataset.group, node.dataset.node);
   });
 
-  loadProxies();
+  if (Object.keys(proxies).length > 0) {
+    render();
+    loadProxies({ quiet: true });
+  } else {
+    loadProxies();
+  }
 
   return () => {
     destroyed = true;
+    if (prewarmFrame) cancelAnimationFrame(prewarmFrame);
+    prewarmFrame = 0;
+    for (const entry of cardPool.values()) {
+      entry.anim?.cancel();
+      entry.animInner?.cancel();
+      entry.anim = null;
+      entry.animInner = null;
+    }
     window.clearTimeout(searchTimer);
     twoColumnQuery.removeEventListener('change', onColumnChange);
     threeColumnQuery.removeEventListener('change', onColumnChange);

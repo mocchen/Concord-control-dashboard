@@ -29,6 +29,12 @@ function setText(el, value) {
   }
 }
 
+let cachedRulesSnapshot = null;
+
+export function primeRulesCache(list) {
+  if (Array.isArray(list)) cachedRulesSnapshot = list;
+}
+
 export function renderRules(container, ctx) {
   container.innerHTML = `
     <div class="view-toolbar">
@@ -66,7 +72,7 @@ export function renderRules(container, ctx) {
   let destroyed = false;
   let loading = false;
   let query = '';
-  let rules = [];
+  let rules = cachedRulesSnapshot ? [...cachedRulesSnapshot] : [];
   let loadError = '';
   let limit = PAGE_SIZE;
   let searchTimer = null;
@@ -266,8 +272,14 @@ export function renderRules(container, ctx) {
     loading = true;
     try {
       rules = await ctx.api.rules({ timeout: 12_000 });
+      cachedRulesSnapshot = rules;
       loadError = '';
-      if (!destroyed) render();
+      if (!destroyed) {
+        const run = () => {
+          if (!destroyed) render();
+        };
+        if (!ctx.deferDuringTransition?.(run, 'rules:load')) run();
+      }
     } catch (error) {
       if (destroyed || isAbortError(error)) return;
       if (!quiet) toast(error?.message || '无法加载规则。', 'error');
@@ -348,7 +360,12 @@ export function renderRules(container, ctx) {
     if (rule) toggleRule(rule);
   });
 
-  loadRules();
+  if (rules.length > 0) {
+    render();
+    loadRules({ quiet: true });
+  } else {
+    loadRules();
+  }
 
   return () => {
     destroyed = true;

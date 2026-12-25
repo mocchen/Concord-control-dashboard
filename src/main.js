@@ -19,13 +19,13 @@ import {
   setButtonBusy,
   toast,
 } from './ui.js?v=20261225-1';
-import { renderDashboard } from './views/dashboard.js?v=2026122551';
-import { renderProxies } from './views/proxies.js?v=20261225-12';
-import { renderGlobe } from './views/globe.js?v=2026122549';
-import { renderConnections } from './views/connections.js?v=20261225-2';
-import { renderLogs } from './views/logs.js';
-import { renderRules } from './views/rules.js?v=20261225-23';
-import { renderTools } from './views/tools.js?v=20261225-31';
+import { renderDashboard } from './views/dashboard.js?v=2026122574';
+import { renderProxies } from './views/proxies.js?v=2026122579';
+import { renderGlobe, primeGlobeCache } from './views/globe.js?v=2026122587';
+import { renderConnections, primeConnectionsCache } from './views/connections.js?v=2026122573';
+import { renderLogs } from './views/logs.js?v=2026122569';
+import { renderRules, primeRulesCache } from './views/rules.js?v=2026122559';
+import { renderTools, primeToolsSplitCache, primeToolsProvidersCache } from './views/tools.js?v=2026122572';
 
 const KEYS = {
   api: 'concord.dashboard.api',
@@ -191,6 +191,11 @@ function bindEvents() {
   els.statusPill.addEventListener('click', () => openConnectionModal());
   els.themeBtn.addEventListener('click', toggleTheme);
   els.langBtn.addEventListener('click', toggleLanguage);
+  els.view.addEventListener('animationend', (event) => {
+    if (event.target !== els.view) return;
+    els.view.classList.remove('view-enter');
+    els.view.style.willChange = '';
+  });
   mediaTheme.addEventListener('change', () => {
     if (state.themeMode === 'system') applyTheme();
   });
@@ -333,14 +338,74 @@ function navigate(id) {
     return;
   }
   location.hash = `#/${route.id}`;
+  onHashChange();
+}
+
+const RAPID_TAP_GAP = 300;
+const TAP_DWELL = 170;
+const TAP_MAX_WAIT = 850;
+let lastRouteMountAt = 0;
+let lastTapAt = 0;
+let firstSuppressedTapAt = 0;
+let routeMountTimer = 0;
+let pendingRouteTurnPrev = null;
+
+function cancelScheduledRouteMount() {
+  if (routeMountTimer) {
+    window.clearTimeout(routeMountTimer);
+    routeMountTimer = 0;
+  }
+}
+
+function flushScheduledRouteMount() {
+  cancelScheduledRouteMount();
+  const prev = pendingRouteTurnPrev ?? state.route;
+  pendingRouteTurnPrev = null;
+  mountView(prev);
+}
+
+// Leading mount on isolated taps; coalesce rapid consecutive taps until finger pauses (with max-wait cap).
+function scheduleRouteMount(prevRouteId) {
+  pendingRouteTurnPrev = prevRouteId;
+  const now = performance.now();
+  const isBurst = now - lastTapAt < RAPID_TAP_GAP;
+  lastTapAt = now;
+
+  if (!viewMountedOnce || motionReducedQuery.matches) {
+    flushScheduledRouteMount();
+    return;
+  }
+  if (!isBurst) {
+    cancelScheduledRouteMount();
+    mountView(prevRouteId);
+    return;
+  }
+
+  if (!routeMountTimer) firstSuppressedTapAt = now;
+
+  const maxWaitDue = firstSuppressedTapAt + TAP_MAX_WAIT;
+  if (now >= maxWaitDue) {
+    cancelScheduledRouteMount();
+    flushScheduledRouteMount();
+    return;
+  }
+  cancelScheduledRouteMount();
+  const due = Math.min(now + TAP_DWELL, maxWaitDue);
+  routeMountTimer = window.setTimeout(() => {
+    routeMountTimer = 0;
+    flushScheduledRouteMount();
+  }, Math.max(0, due - now));
 }
 
 function onHashChange() {
   const route = readRoute();
   if (route.id === state.route) return;
+  const prevRouteId = state.route;
   state.route = route.id;
+  els.pageTitle.textContent = route.label;
+  document.title = t(`${route.label} · 控制面板`);
   renderNavActive();
-  mountView();
+  scheduleRouteMount(prevRouteId);
 }
 
 function persistConnection(apiBase, secret, remember) {
@@ -410,7 +475,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themeMode = state.themeMode;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = resolved === 'dark' ? '#0c0d10' : '#f3f5f9';
+  if (meta) meta.content = resolved === 'dark' ? '#0c0d10' : '#e5e8ef';
   els.themeBtn.innerHTML = icon(resolved === 'dark' ? 'sun' : 'moon', 20);
   els.themeBtn.title =
     resolved === 'dark' ? '切换到浅色主题' : '切换到深色主题';
@@ -442,6 +507,63 @@ function toggleLanguage() {
 }
 
 let themeFlipping = false;
+let themeRippleToken = 0;
+
+// Zero-snapshot GPU ripple cover for mobile: one solid circle scales up on compositor, theme flips beneath, then fades out.
+async function runMobileThemeRipple(targetTheme, applyNow) {
+  const token = ++themeRippleToken;
+  themeFlipping = true;
+  const probe = document.createElement('div');
+  probe.dataset.theme = targetTheme;
+  probe.style.cssText =
+    'position:fixed;left:-10px;top:-10px;width:2px;height:2px;visibility:hidden;pointer-events:none;background:var(--bg);';
+  document.body.append(probe);
+  const bgColor = getComputedStyle(probe).backgroundColor || (targetTheme === 'dark' ? '#07080b' : '#e9edf4');
+  probe.remove();
+
+  const rect = els.themeBtn?.getBoundingClientRect();
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 36;
+  const y = rect ? rect.top + rect.height / 2 : 44;
+  const baseRadius = 40;
+  const maxR =
+    Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + 48;
+  const scaleMax = Math.max(1, maxR / baseRadius);
+
+  const ripple = document.createElement('div');
+  ripple.className = 'theme-ripple-overlay';
+  ripple.style.left = `${x - baseRadius}px`;
+  ripple.style.top = `${y - baseRadius}px`;
+  ripple.style.background = bgColor;
+  document.body.append(ripple);
+
+  try {
+    // Start animation in its own frame so the layer is promoted cleanly before scaling.
+    await new Promise((r) => requestAnimationFrame(r));
+    if (token !== themeRippleToken) return;
+    const expand = ripple.animate(
+      [{ transform: 'scale(0)' }, { transform: `scale(${scaleMax})` }],
+      { duration: 360, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' },
+    );
+    await expand.finished.catch(() => {});
+    if (token !== themeRippleToken) return;
+
+    // Swap theme under the opaque cover and give the browser two frames to paint it before uncovering.
+    applyNow();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    if (token !== themeRippleToken) return;
+
+    const fade = ripple.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+    );
+    await fade.finished.catch(() => {});
+  } finally {
+    if (token === themeRippleToken) {
+      ripple.remove();
+      themeFlipping = false;
+    }
+  }
+}
 
 function setThemeMode(mode, { animate = true } = {}) {
   if (!['system', 'light', 'dark'].includes(mode)) return;
@@ -464,6 +586,13 @@ function setThemeMode(mode, { animate = true } = {}) {
     applyNow();
     return;
   }
+  if (window.matchMedia('(max-width: 760px)').matches) {
+    runMobileThemeRipple(nextResolved, applyNow).catch(() => {
+      applyNow();
+      themeFlipping = false;
+    });
+    return;
+  }
   if (typeof document.startViewTransition === 'function') {
     const rect = els.themeBtn?.getBoundingClientRect();
     const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 36;
@@ -477,6 +606,16 @@ function setThemeMode(mode, { animate = true } = {}) {
     root.style.setProperty('--reveal-x', `${Math.round(x)}px`);
     root.style.setProperty('--reveal-y', `${Math.round(y)}px`);
     root.style.setProperty('--reveal-r', `${Math.round(radius)}px`);
+    if (activePageTurn) {
+      activePageTurn.skipTransition();
+      activePageTurn = null;
+    }
+    if (activeLiveTurn) {
+      activeLiveTurn.animIn?.cancel();
+      activeLiveTurn = null;
+      els.view.style.willChange = '';
+    }
+    root.classList.remove(...TURN_CLASSES);
     root.classList.add('theme-circle-reveal');
     themeFlipping = true;
     const cleanup = () => {
@@ -659,6 +798,7 @@ function renderDisconnected() {
 }
 
 const ctx = {
+  deferDuringTransition,
   get api() {
     return state.api;
   },
@@ -694,17 +834,157 @@ const ctx = {
 };
 
 let viewMountedOnce = false;
-let pendingMountTimer = null;
-let mountTransitionToken = 0;
+let mountFrameOne = 0;
+let mountFrameTwo = 0;
+let activePageTurn = null;
+let activeLiveTurn = null;
+let transitionGuardUntil = 0;
+let transitionFlushTimer = 0;
+const transitionDeferredJobs = new Map();
 const motionReducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const TURN_CLASSES = [
+  'page-turn',
+  'page-turn-from-bottom',
+  'page-turn-from-top',
+  'page-turn-from-right',
+  'page-turn-from-left',
+];
 
-function mountView() {
-  const animate = viewMountedOnce && !motionReducedQuery.matches;
-  viewMountedOnce = true;
-  performMount(animate);
+function warmPageCaches() {
+  if (warmPageCaches.done) return;
+  warmPageCaches.done = true;
+  const run = () => {
+  const api = state.api;
+  if (!api) return;
+  api.rules({ timeout: 10000 }).then((list) => primeRulesCache(list)).catch(() => {});
+  api.connections({ timeout: 10000 }).then((snap) => primeConnectionsCache(snap)).catch(() => {});
+  Promise.allSettled([
+    api.proxies({ timeout: 10000 }),
+    api.configs({ timeout: 10000 }),
+  ]).then(([p, c]) => {
+    if (p.status === 'fulfilled') {
+      primeToolsSplitCache(p.value, c.status === 'fulfilled' ? c.value?.mode : 'rule');
+      primeGlobeCache(p.value);
+    }
+  }).catch(() => {});
+  Promise.allSettled([
+    api.proxyProviders({ timeout: 12000 }),
+    api.ruleProviders({ timeout: 12000 }),
+  ]).then(([p, r]) => {
+    primeToolsProvidersCache(
+      p.status === 'fulfilled' ? p.value : null,
+      r.status === 'fulfilled' ? r.value : null,
+    );
+  }).catch(() => {});
+  };
+  window.setTimeout(run, 2200);
 }
 
+function scheduleTransitionFlush() {
+  if (transitionFlushTimer) return;
+  const delay = Math.max(16, transitionGuardUntil - performance.now());
+  transitionFlushTimer = window.setTimeout(() => {
+    transitionFlushTimer = 0;
+    if (transitionGuardUntil > performance.now()) {
+      scheduleTransitionFlush();
+      return;
+    }
+    // Time-slice deferred jobs: run one job per frame so they never pile into one long frame.
+    const runNext = () => {
+      const nextEntry = transitionDeferredJobs.entries().next();
+      if (nextEntry.done) return;
+      const [key, job] = nextEntry.value;
+      transitionDeferredJobs.delete(key);
+      try {
+        job();
+      } catch {
+        // Deferred refresh is best effort.
+      }
+      if (transitionDeferredJobs.size > 0) window.requestAnimationFrame(runNext);
+    };
+    window.requestAnimationFrame(runNext);
+  }, delay + 16);
+}
+
+// Coalesce heavy list rendering triggered by network responses while a page transition plays.
+function deferDuringTransition(job, key = job) {
+  if (transitionGuardUntil > performance.now() && typeof job === 'function') {
+    transitionDeferredJobs.set(key, job);
+    scheduleTransitionFlush();
+    return true;
+  }
+  return false;
+}
+
+// Lightweight single-layer enter slide for mobile with layout pre-computed before animation starts.
+function runLivePageTurn(forward, isMobileLayout) {
+  if (activeLiveTurn) {
+    activeLiveTurn.animIn?.cancel();
+    activeLiveTurn = null;
+  }
+  performMount(false);
+  transitionGuardUntil = performance.now() + 440;
+  // Pre-compute layout inside input task; WAAPI manages compositor layer lifecycle itself (no manual will-change teardown pop).
+  void els.view.offsetHeight;
+
+  const sign = forward ? 1 : -1;
+  const distance = isMobileLayout ? 22 : 20;
+  const fromTransform = isMobileLayout
+    ? `translate3d(${sign * distance}px,0,0)`
+    : `translate3d(0,${sign * distance}px,0)`;
+  const animIn = els.view.animate(
+    [
+      { opacity: 0.55, transform: fromTransform },
+      { opacity: 1, transform: 'translate3d(0,0,0)' },
+    ],
+    { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' },
+  );
+  const entry = { animIn };
+  const finish = () => {
+    if (activeLiveTurn !== entry) return;
+    activeLiveTurn = null;
+  };
+  activeLiveTurn = entry;
+  animIn.finished.then(finish, finish);
+}
+
+function mountView(prevRouteId = state.route) {
+  cancelScheduledRouteMount();
+  if (mountFrameOne) {
+    cancelAnimationFrame(mountFrameOne);
+    mountFrameOne = 0;
+  }
+  if (mountFrameTwo) {
+    cancelAnimationFrame(mountFrameTwo);
+    mountFrameTwo = 0;
+  }
+  const animate = viewMountedOnce && !motionReducedQuery.matches;
+  viewMountedOnce = true;
+  if (!animate) {
+    performMount(false);
+    return;
+  }
+  const oldIndex = ROUTES.findIndex((r) => r.id === prevRouteId);
+  const newIndex = ROUTES.findIndex((r) => r.id === state.route);
+  const forward = newIndex >= oldIndex;
+  const isMobileLayout = window.matchMedia('(max-width: 760px)').matches;
+  // Unified zero-snapshot live DOM slide: PC vertical (up/down), mobile horizontal (left/right).
+  runLivePageTurn(forward, isMobileLayout);
+}
+
+const routeScrollCache = new Map();
+let scrollRestoreTimer = 0;
+
 function performMount(useFallbackAnim) {
+  lastRouteMountAt = performance.now();
+  const previousDomRoute = els.view?.parentElement?.dataset.route;
+  if (previousDomRoute && previousDomRoute !== state.route) {
+    routeScrollCache.set(previousDomRoute, window.scrollY);
+  }
+  if (scrollRestoreTimer) {
+    window.clearTimeout(scrollRestoreTimer);
+    scrollRestoreTimer = 0;
+  }
   if (state.cleanup) {
     try {
       state.cleanup();
@@ -721,6 +1001,7 @@ function performMount(useFallbackAnim) {
   els.view.replaceChildren();
   window.scrollTo({ top: 0, left: 0 });
   els.view.classList.remove('view-enter', 'view-leaving');
+  els.view.style.willChange = useFallbackAnim ? 'opacity, transform' : '';
   if (useFallbackAnim) {
     void els.view.offsetWidth;
     els.view.classList.add('view-enter');
@@ -741,6 +1022,19 @@ function performMount(useFallbackAnim) {
     );
   }
   translateTree(els.view);
+  if (state.route !== 'dashboard' && routeScrollCache.has(state.route)) {
+    const savedY = routeScrollCache.get(state.route);
+    if (savedY > 0) {
+      const targetRoute = state.route;
+      requestAnimationFrame(() => {
+        if (els.view.parentElement?.dataset.route === targetRoute) window.scrollTo({ top: savedY, left: 0 });
+      });
+      scrollRestoreTimer = window.setTimeout(() => {
+        scrollRestoreTimer = 0;
+        if (els.view.parentElement?.dataset.route === targetRoute) window.scrollTo({ top: savedY, left: 0 });
+      }, 560);
+    }
+  }
 }
 
 async function boot() {
@@ -826,6 +1120,7 @@ async function start() {
   translateTree(document.body);
   renderLanguageButton();
   await boot();
+  warmPageCaches();
 }
 
 start().catch((problem) => {

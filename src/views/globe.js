@@ -1,4 +1,5 @@
 import { icon } from '../icons.js';
+import { readCache, fetchShared } from '../page-cache.js';
 import { decodeLandPoints } from '../world-data.js';
 import { countryCodeForNode, flagEmojiForCode, geoForCountry } from '../country-geo.js';
 import { h, openModal, toast } from '../ui.js?v=20261225-1';
@@ -46,6 +47,16 @@ function slerp3(a, b, t) {
   const k0 = Math.sin((1 - t) * omega) / sinO;
   const k1 = Math.sin(t * omega) / sinO;
   return [a[0] * k0 + b[0] * k1, a[1] * k0 + b[1] * k1, a[2] * k0 + b[2] * k1];
+}
+
+let cachedGlobeProxies = null;
+const cachedGlobeDelays = new Map();
+let cachedGlobeViewMode = '3d';
+let cachedGlobeAutoRotate = true;
+let cachedGlobeCam = null;
+
+export function primeGlobeCache(proxies) {
+  if (proxies && typeof proxies === 'object') cachedGlobeProxies = proxies;
 }
 
 export function renderGlobe(container, ctx) {
@@ -171,9 +182,10 @@ export function renderGlobe(container, ctx) {
   });
 
   let nodes = [];
+  let lastConnSnap = readCache('connections') || null;
   let proxyMap = {};
-  let viewMode = '3d';
-  let autoRotate = true;
+  let viewMode = cachedGlobeViewMode;
+  let autoRotate = cachedGlobeAutoRotate;
   let filterCode = '';
   let query = '';
   let testingAll = false;
@@ -184,17 +196,18 @@ export function renderGlobe(container, ctx) {
   let hoveredNode = null;
   let lastTime = performance.now();
 
-  // Camera state
-  let rotY = -115 * RAD;
-  let rotX = 26 * RAD;
-  let targetRotY = rotY;
-  let targetRotX = rotX;
-  let zoom = 1;
-  let targetZoom = 1;
-  let panX = 0;
-  let panY = 0;
-  let targetPanX = 0;
-  let targetPanY = 0;
+  // Camera state (restored from cache across page visits so globe never snaps back)
+  let rotY = cachedGlobeCam ? cachedGlobeCam.rotY : -115 * RAD;
+  let rotX = cachedGlobeCam ? cachedGlobeCam.rotX : 26 * RAD;
+  let targetRotY = cachedGlobeCam ? cachedGlobeCam.targetRotY : rotY;
+  let targetRotX = cachedGlobeCam ? cachedGlobeCam.targetRotX : rotX;
+  let zoom = cachedGlobeCam ? cachedGlobeCam.zoom : 1;
+  let targetZoom = cachedGlobeCam ? cachedGlobeCam.targetZoom : 1;
+  let panX = cachedGlobeCam ? cachedGlobeCam.panX : 0;
+  let panY = cachedGlobeCam ? cachedGlobeCam.panY : 0;
+  let targetPanX = panX;
+  let targetPanY = panY;
+  let cameraAimed = Boolean(cachedGlobeCam);
   let flying = false;
   let dragging = false;
   let dragMoved = 0;
@@ -248,7 +261,7 @@ export function renderGlobe(container, ctx) {
         lat: geo ? geo[0] : 0,
         lon: geo ? geo[1] : 0,
         groups,
-        delay: lastDelay(p),
+        delay: cachedGlobeDelays.get(name) ?? lastDelay(p),
         activeCount: 0,
       };
       if (geo) {
@@ -289,22 +302,26 @@ export function renderGlobe(container, ctx) {
       return ia - ib;
     });
     nodes = list;
-    // Aim initial camera toward average node longitude (prefer Asian cluster)
-    if (byCode.has('HK') || byCode.has('JP') || byCode.has('SG')) {
-      targetRotY = -115 * RAD;
-      targetRotX = 26 * RAD;
-    } else if (nodes.length) {
-      const known = nodes.filter((n) => n.baseLon != null);
-      if (known.length) {
-        const meanLon = known.reduce((s, n) => s + n.baseLon, 0) / known.length;
-        targetRotY = -meanLon * RAD;
+    // Aim initial camera only once; never reset camera on subsequent proxy refreshes.
+    if (!cameraAimed && nodes.length) {
+      cameraAimed = true;
+      if (byCode.has('HK') || byCode.has('JP') || byCode.has('SG')) {
+        targetRotY = -115 * RAD;
+        targetRotX = 26 * RAD;
+      } else {
+        const known = nodes.filter((n) => n.baseLon != null);
+        if (known.length) {
+          const meanLon = known.reduce((s, n) => s + n.baseLon, 0) / known.length;
+          targetRotY = -meanLon * RAD;
+        }
+      }
+      if (viewMode === '3d') {
+        rotY = targetRotY;
+        rotX = targetRotX;
       }
     }
-    if (viewMode === '3d') {
-      rotY = targetRotY;
-      rotX = targetRotX;
-    }
-    rebuildArcs();
+    if (lastConnSnap) applyConnSnap(lastConnSnap);
+    else rebuildArcs();
   }
 
   function rebuildArcs() {
@@ -436,7 +453,7 @@ export function renderGlobe(container, ctx) {
           h('span', { class: 'gn-name', text: n.name, title: n.name }),
           h('span', { class: 'gn-sub', text: `${countryLabelOf(n)} · ${n.type}` }),
         );
-        const activeEl = h('span', { class: 'gn-active', hidden: true });
+        const activeEl = h('span', { class: 'gn-active', text: '0' });
         const btn = h('button', { type: 'button', class: 'gn-item' }, flagBadge(n.code), info, h('span', { class: 'gn-right' }, delayEl, activeEl));
         btn.addEventListener('click', () => {
           flyToNode(n);
@@ -502,6 +519,7 @@ export function renderGlobe(container, ctx) {
       try {
         const d = await ctx.api.delay(node.name, { url: ctx.testUrl || DEFAULT_TEST_URL, timeout: 5000 });
         node.delay = Number.isFinite(d) ? d : 0;
+        cachedGlobeDelays.set(node.name, node.delay);
         delayVal.className = `nd-delay ${delayTone(node.delay)}`;
         delayVal.textContent = delayLabel(node.delay);
         if (proxyMap[node.name]) {
@@ -584,7 +602,7 @@ export function renderGlobe(container, ctx) {
     if (viewMode === '2d') {
       panX += (targetPanX - panX) * 0.16;
       panY += (targetPanY - panY) * 0.16;
-      if (autoRotate && !dragging) targetPanX -= dt * 28;
+      // 2D map stays fixed (manual drag/zoom only), no auto panning.
     } else if (autoRotate && !dragging && !flying) {
       targetRotY += dt * 0.13;
       rotY = targetRotY;
@@ -823,15 +841,27 @@ export function renderGlobe(container, ctx) {
   }
 
   function draw2D(ctx, t, dark, accent) {
-    const mapW = canvasW * 0.92 * zoom;
+    // Single world map only: no horizontal tiling and no wrap-around copies.
+    const effZoom = Math.max(1, zoom);
+    if (zoom < 1) zoom = 1;
+    if (targetZoom < 1) targetZoom = 1;
+    const mapW = canvasW * 0.92 * effZoom;
     const mapH = mapW / 2;
-    const tileOffset = ((panX % mapW) + mapW) % mapW;
-    const baseOX = tileOffset - mapW;
-    const baseOY = canvasH / 2 - mapH / 2;
-    const midTile = Math.max(0, Math.round((canvasW / 2 - baseOX) / mapW));
+    const maxPanX = Math.max(60, (mapW - canvasW) * 0.5 + canvasW * 0.28);
+    const maxPanY = Math.max(40, mapH * 0.35);
+    if (targetPanX > maxPanX) targetPanX = maxPanX;
+    if (targetPanX < -maxPanX) targetPanX = -maxPanX;
+    if (targetPanY > maxPanY) targetPanY = maxPanY;
+    if (targetPanY < -maxPanY) targetPanY = -maxPanY;
+    if (panX > maxPanX) panX = maxPanX;
+    if (panX < -maxPanX) panX = -maxPanX;
+    if (panY > maxPanY) panY = maxPanY;
+    if (panY < -maxPanY) panY = -maxPanY;
+    const baseOX = (canvasW - mapW) / 2 + panX;
+    const baseOY = (canvasH - mapH) / 2 + panY;
 
-    const project2 = (n, tile) => {
-      const x = ((n.lon + 180) / 360) * mapW + baseOX + tile * mapW;
+    const project2 = (n) => {
+      const x = ((n.lon + 180) / 360) * mapW + baseOX;
       const y = ((90 - n.lat) / 180) * mapH + baseOY;
       return [x, y, 1];
     };
@@ -844,18 +874,15 @@ export function renderGlobe(container, ctx) {
     ctx.strokeStyle = dark ? 'rgba(140, 195, 255, 0.07)' : 'rgba(60, 110, 190, 0.08)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let k = 0; k < 3; k++) {
-      const offX = baseOX + k * mapW;
-      for (let lon = -180; lon <= 180; lon += 30) {
-        const x = ((lon + 180) / 360) * mapW + offX;
-        ctx.moveTo(x, baseOY);
-        ctx.lineTo(x, baseOY + mapH);
-      }
+    for (let lon = -180; lon <= 180; lon += 30) {
+      const x = ((lon + 180) / 360) * mapW + baseOX;
+      ctx.moveTo(x, baseOY);
+      ctx.lineTo(x, baseOY + mapH);
     }
     for (let lat = -60; lat <= 60; lat += 30) {
       const y = ((90 - lat) / 180) * mapH + baseOY;
       ctx.moveTo(baseOX, y);
-      ctx.lineTo(baseOX + 3 * mapW, y);
+      ctx.lineTo(baseOX + mapW, y);
     }
     ctx.stroke();
 
@@ -863,20 +890,17 @@ export function renderGlobe(container, ctx) {
     const half = dotSize / 2;
     ctx.fillStyle = dark ? 'rgba(115, 178, 250, 0.72)' : 'rgba(62, 105, 175, 0.62)';
     ctx.beginPath();
-    for (let k = 0; k < 3; k++) {
-      const offX = baseOX + k * mapW;
-      if (offX > canvasW || offX + mapW < 0) continue;
-      for (let i = 0; i < landCount; i++) {
-        const sx = landUV[i * 2] * mapW + offX;
-        const sy = landUV[i * 2 + 1] * mapH + baseOY;
-        ctx.rect(sx - half, sy - half, dotSize, dotSize);
-      }
+    for (let i = 0; i < landCount; i++) {
+      const sx = landUV[i * 2] * mapW + baseOX;
+      const sy = landUV[i * 2 + 1] * mapH + baseOY;
+      if (sx < 12 || sx > canvasW - 12) continue;
+      ctx.rect(sx - half, sy - half, dotSize, dotSize);
     }
     ctx.fill();
 
     for (const arc of arcs) {
-      const a = project2(arc.a, midTile);
-      const b = project2(arc.b, midTile);
+      const a = project2(arc.a);
+      const b = project2(arc.b);
       const mx = (a[0] + b[0]) / 2;
       const my = (a[1] + b[1]) / 2 - Math.min(90, Math.abs(b[0] - a[0]) * 0.24 + 20);
       ctx.strokeStyle = dark ? 'rgba(124, 192, 255, 0.55)' : 'rgba(47, 124, 246, 0.5)';
@@ -894,56 +918,43 @@ export function renderGlobe(container, ctx) {
       ctx.fill();
     }
 
-    // Draw markers in all covering tiles (dedup hitPoints by node)
-    const seenHit = new Set();
-    const realProject = (n) => {
-      const [x, y] = project2(n, midTile);
-      return [x, y, 1];
-    };
-    // For hit testing only use midTile (closest to center), plus render side copies visually
-    const drawOnePass = (tile) => {
-      for (const n of nodes) {
-        if (n.baseLat == null) continue;
-        const [sx, sy] = project2(n, tile);
-        if (sx < -20 || sx > canvasW + 20) continue;
-        const match = matchesFilter(n);
-        const selected = n.groups.length > 0;
-        const active = n.activeCount > 0;
-        const hover = hoveredNode === n;
-        const radius = hover ? 6.5 : selected ? 5.2 : 4.2;
-        ctx.save();
-        if (!match) ctx.globalAlpha = 0.2;
-        if (active) {
-          const phase = tNowPhase() % 1;
-          ctx.strokeStyle = dark ? `rgba(96, 235, 185, ${(1 - phase) * 0.65})` : `rgba(23, 161, 102, ${(1 - phase) * 0.55})`;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(sx, sy, radius + 3 + phase * 14, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        if (selected) {
-          ctx.strokeStyle = accent;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(sx, sy, radius + 4.5, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.fillStyle = toneColor(delayTone(n.delay), dark);
-        ctx.strokeStyle = dark ? '#0d1522' : '#ffffff';
+    // Draw node markers once on the single map and register hit points.
+    for (const n of nodes) {
+      if (n.baseLat == null) continue;
+      const [sx, sy] = project2(n);
+      if (sx < -20 || sx > canvasW + 20 || sy < -20 || sy > canvasH + 20) continue;
+      const match = matchesFilter(n);
+      const selected = n.groups.length > 0;
+      const active = n.activeCount > 0;
+      const hover = hoveredNode === n;
+      const radius = hover ? 6.5 : selected ? 5.2 : 4.2;
+      ctx.save();
+      if (!match) ctx.globalAlpha = 0.2;
+      if (active) {
+        const phase = tNowPhase() % 1;
+        ctx.strokeStyle = dark ? `rgba(96, 235, 185, ${(1 - phase) * 0.65})` : `rgba(23, 161, 102, ${(1 - phase) * 0.55})`;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(sx, sy, radius, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(sx, sy, radius + 3 + phase * 14, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.restore();
-        if (tile === midTile) {
-          seenHit.add(n.name);
-          hitPoints.push({ x: sx, y: sy, r: Math.max(11, radius + 6), node: n });
-        }
       }
-    };
-    for (let k = 0; k < 3; k++) drawOnePass(k);
-    void realProject;
+      if (selected) {
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(sx, sy, radius + 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = toneColor(delayTone(n.delay), dark);
+      ctx.strokeStyle = dark ? '#0d1522' : '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      hitPoints.push({ x: sx, y: sy, r: Math.max(11, radius + 6), node: n });
+    }
     ctx.restore();
 
     ctx.strokeStyle = dark ? 'rgba(140, 195, 255, 0.14)' : 'rgba(60, 110, 190, 0.15)';
@@ -963,7 +974,7 @@ export function renderGlobe(container, ctx) {
     dragging = true;
     dragMoved = 0;
     lastPointer = localPos(e);
-    refs.canvas.setPointerCapture(e.pointerId);
+    try { refs.canvas.setPointerCapture(e.pointerId); } catch {}
     refs.canvas.style.cursor = 'grabbing';
   });
 
@@ -982,7 +993,9 @@ export function renderGlobe(container, ctx) {
         rotX = targetRotX;
       } else {
         targetPanX = panX + dx;
+        targetPanY = panY + dy;
         panX = targetPanX;
+        panY = targetPanY;
       }
       if (hoveredNode) { hoveredNode = null; showTooltip(null); }
       return;
@@ -1032,7 +1045,9 @@ export function renderGlobe(container, ctx) {
   refs.canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.1 : 0.91;
-    targetZoom = Math.max(0.65, Math.min(2.6, targetZoom * factor));
+    const minZ = viewMode === '2d' ? 1 : 0.65;
+    const maxZ = viewMode === '2d' ? 3 : 2.6;
+    targetZoom = Math.max(minZ, Math.min(maxZ, targetZoom * factor));
   }, { passive: false });
 
   // Toolbar controls
@@ -1041,6 +1056,7 @@ export function renderGlobe(container, ctx) {
       const m = btn.dataset.globeMode;
       if (m === viewMode) return;
       viewMode = m;
+      cachedGlobeViewMode = m;
       refs.modeBtns.forEach((b) => b.classList.toggle('active', b === btn));
       refs.hint.textContent = m === '3d' ? '拖拽旋转 · 滚轮缩放 · 点击光点查看节点' : '拖拽平移 · 滚轮缩放 · 点击光点查看节点';
       targetZoom = 1;
@@ -1055,9 +1071,10 @@ export function renderGlobe(container, ctx) {
 
   refs.rotateBtn.addEventListener('click', () => {
     autoRotate = !autoRotate;
-    refs.rotateBtn.classList.toggle('active', autoRotate);
+    cachedGlobeAutoRotate = autoRotate;
+    refs.rotateBtn.classList.toggle('active', viewMode === '3d' && autoRotate);
   });
-  refs.rotateBtn.classList.toggle('active', autoRotate);
+  refs.rotateBtn.classList.toggle('active', viewMode === '3d' && autoRotate);
 
   refs.resetBtn.addEventListener('click', () => {
     filterCode = '';
@@ -1075,10 +1092,10 @@ export function renderGlobe(container, ctx) {
   });
 
   refs.zoomIn.addEventListener('click', () => {
-    targetZoom = Math.min(2.6, targetZoom * 1.2);
+    targetZoom = Math.min(viewMode === '2d' ? 3 : 2.6, targetZoom * 1.2);
   });
   refs.zoomOut.addEventListener('click', () => {
-    targetZoom = Math.max(0.65, targetZoom / 1.2);
+    targetZoom = Math.max(viewMode === '2d' ? 1 : 0.65, targetZoom / 1.2);
   });
 
   let searchTimer = null;
@@ -1105,6 +1122,7 @@ export function renderGlobe(container, ctx) {
         try {
           const d = await ctx.api.delay(n.name, { url: ctx.testUrl || DEFAULT_TEST_URL, timeout: 5000 });
           n.delay = Number.isFinite(d) ? d : 0;
+          cachedGlobeDelays.set(n.name, n.delay);
         } catch {
           n.delay = 0;
         }
@@ -1127,27 +1145,49 @@ export function renderGlobe(container, ctx) {
   });
 
   async function loadData() {
-    try {
-      const proxies = await ctx.api.proxies({ timeout: 10_000 });
-      if (destroyed) return;
-      buildNodes(proxies);
+    let proxies = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        proxies = await fetchShared('proxies', () => ctx.api.proxies({ timeout: 10_000 }), { ttl: attempt === 0 ? 2000 : 0 });
+        break;
+      } catch (e) {
+        if (attempt === 1) console.warn('Globe proxies load failed after retry:', e);
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+    if (destroyed) return;
+    if (proxies) {
+      cachedGlobeProxies = proxies;
+      const run = () => {
+        if (destroyed) return;
+        buildNodes(proxies);
+        renderStats();
+        renderRegions();
+        renderList();
+      };
+      if (!ctx.deferDuringTransition?.(run, 'globe:load')) run();
+      return;
+    }
+    // Never blank out or error out when we already have nodes or a shared cache fallback.
+    const fallback = cachedGlobeProxies || readCache('proxies');
+    if (nodes.length === 0 && fallback) {
+      cachedGlobeProxies = fallback;
+      buildNodes(fallback);
       renderStats();
       renderRegions();
       renderList();
-    } catch (e) {
-      if (!destroyed) {
-        refs.stats.innerHTML = '';
-        refs.stats.append(h('span', { class: 'stat-chip', text: '节点加载失败' }));
-        toast(e?.message || '无法加载代理节点', 'error');
-      }
+    } else if (nodes.length === 0) {
+      refs.stats.innerHTML = '';
+      refs.stats.append(h('span', { class: 'stat-chip', text: '节点加载失败' }));
+      toast('无法加载代理节点，请稍后重试', 'error');
     }
   }
 
-  async function pollConnections() {
+  function applyConnSnap(snap) {
+    if (!snap) return;
+    lastConnSnap = snap;
     if (destroyed || !nodes.length) return;
-    try {
-      const snap = await ctx.api.connections({ timeout: 6000 });
-      if (destroyed) return;
+    {
       const nodeByName = new Map(nodes.map((n) => [n.name, n]));
       for (const n of nodes) n.activeCount = 0;
       const conns = Array.isArray(snap?.connections) ? snap.connections : [];
@@ -1164,9 +1204,18 @@ export function renderGlobe(container, ctx) {
       for (const n of nodes) {
         const entry = listRowPool.get(n.name);
         if (!entry || !entry.btn.isConnected) continue;
-        entry.activeEl.hidden = !(n.activeCount > 0);
-        entry.activeEl.textContent = n.activeCount > 0 ? tf('{n} 连接', { n: n.activeCount }) : '';
+        entry.activeEl.style.visibility = n.activeCount > 0 ? 'visible' : 'hidden';
+        entry.activeEl.textContent = n.activeCount > 0 ? tf('{n} 连接', { n: n.activeCount }) : '0';
       }
+    }
+  }
+
+  async function pollConnections() {
+    if (destroyed || !nodes.length) return;
+    try {
+      const snap = await ctx.api.connections({ timeout: 6000 });
+      if (destroyed) return;
+      applyConnSnap(snap);
     } catch {
       // Ignore transient connection snapshot failures
     }
@@ -1180,7 +1229,7 @@ export function renderGlobe(container, ctx) {
     refs.rotateBtn.innerHTML = `${icon('activity', 15)}<span>${t('自动旋转')}</span>`;
     refs.resetBtn.innerHTML = `${icon('refresh', 15)}<span>${t('重置视角')}</span>`;
     if (!testingAll) refs.testAllBtn.innerHTML = `${icon('bolt', 15)}<span>${t('全部测速')}</span>`;
-    refs.rotateBtn.classList.toggle('active', autoRotate);
+    refs.rotateBtn.classList.toggle('active', viewMode === '3d' && autoRotate);
     refs.modeBtns.forEach((b) => { b.textContent = t(b.dataset.globeMode === '3d' ? '3D 地球' : '2D 地图'); });
     refs.hint.textContent = t(viewMode === '3d' ? '拖拽旋转 · 滚轮缩放 · 点击光点查看节点' : '拖拽平移 · 滚轮缩放 · 点击光点查看节点');
     refs.search.setAttribute('placeholder', t('搜索节点或国家/地区'));
@@ -1188,11 +1237,22 @@ export function renderGlobe(container, ctx) {
   }
   window.addEventListener('concord:languagechange', onLangChange);
 
+  const initialGlobeProxies = cachedGlobeProxies || readCache('proxies');
+  if (initialGlobeProxies) {
+    cachedGlobeProxies = initialGlobeProxies;
+    buildNodes(initialGlobeProxies);
+    applyConnSnap(readCache('connections'));
+    renderStats();
+    renderRegions();
+    renderList();
+  }
+  refs.hint.textContent = viewMode === '3d' ? '拖拽旋转 · 滚轮缩放 · 点击光点查看节点' : '拖拽平移 · 滚轮缩放 · 点击光点查看节点';
   loadData().then(() => pollConnections());
   const connTimer = window.setInterval(pollConnections, 4500);
   rafId = requestAnimationFrame(drawScene);
 
   return () => {
+    cachedGlobeCam = { rotY, targetRotY, rotX, targetRotX, zoom, targetZoom, panX, targetPanX, panY, targetPanY };
     destroyed = true;
     cancelAnimationFrame(rafId);
     window.clearInterval(connTimer);

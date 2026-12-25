@@ -48,6 +48,10 @@ function normalize(entry) {
   return { type, payload, time: new Date() };
 }
 
+const cachedLogEntries = [];
+let cachedLogLevel = 'info';
+let cachedLogLevelReady = false;
+
 function matches(entry, query) {
   if (!query) return true;
   return entry.payload.toLowerCase().includes(query) || entry.type.includes(query);
@@ -91,12 +95,12 @@ export function renderLogs(container, ctx) {
 
   let destroyed = false;
   let enabled = false;
-  let level = 'info';
-  let levelInitialized = false;
+  let level = cachedLogLevel;
+  let levelInitialized = cachedLogLevelReady;
   let query = '';
   let stream = null;
   let failureReported = false;
-  let entries = [];
+  let entries = cachedLogEntries;
 
   function visibleEntries() {
     const needle = query.trim().toLowerCase();
@@ -159,7 +163,7 @@ export function renderLogs(container, ctx) {
   function appendEntry(entry) {
     entries.push(entry);
     if (entries.length > 500) {
-      entries = entries.slice(-500);
+      entries.splice(0, entries.length - 500);
       renderAll();
       return;
     }
@@ -226,13 +230,15 @@ export function renderLogs(container, ctx) {
       const configs = await ctx.api.configs({ timeout: 8000 });
       if (destroyed) return;
       const next = normalizeLevel(configs?.['log-level']);
-      const changed = !levelInitialized || next !== level;
+      const changed = levelInitialized && next !== level;
       level = next;
       levelInitialized = true;
+      cachedLogLevel = level;
+      cachedLogLevelReady = true;
       refs.levelChip.textContent = `日志级别：${levelLabel(level)}`;
       if (changed) {
         if (!initial && enabled) {
-          entries = [];
+          entries.length = 0;
           renderAll();
         }
         if (enabled) startStream();
@@ -294,11 +300,12 @@ export function renderLogs(container, ctx) {
   refs.download.addEventListener('click', downloadLogs);
 
   refs.clear.addEventListener('click', () => {
-    entries = [];
+    entries.length = 0;
     renderAll();
   });
 
-  renderAll();
+  if (levelInitialized) refs.levelChip.textContent = `日志级别：${levelLabel(level)}`;
+  renderAll({ scroll: true });
   loadLogLevel({ initial: true });
   const levelTimer = window.setInterval(() => {
     if (!destroyed) loadLogLevel();

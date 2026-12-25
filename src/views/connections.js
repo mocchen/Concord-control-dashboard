@@ -1,4 +1,5 @@
 import { icon } from '../icons.js';
+import { readCache, writeCache } from '../page-cache.js';
 import { flagIconElement } from '../flag-icon.js';
 import { confirmDialog, emptyState, h, setButtonBusy, toast } from '../ui.js?v=20261225-1';
 import {
@@ -138,6 +139,16 @@ function hostEntries(list, sort) {
     );
   }
   return entries;
+}
+
+let cachedConnectionsSnapshot = null;
+
+export function primeConnectionsCache(snapshot) {
+  if (snapshot && typeof snapshot === 'object') {
+    cachedConnectionsSnapshot = snapshot;
+    writeCache('connections', snapshot);
+    if (Number(snapshot.memory) > 0) writeCache('memory', Number(snapshot.memory));
+  }
 }
 
 export function renderConnections(container, ctx) {
@@ -809,10 +820,19 @@ export function renderConnections(container, ctx) {
     if (button) closeOne(button.dataset.closeId);
   });
 
-  render();
+  const initialConnCache = cachedConnectionsSnapshot || readCache('connections');
+  if (initialConnCache) {
+    applySnapshot(initialConnCache);
+    render();
+  } else {
+    render();
+  }
 
   function applySnapshot(snapshot) {
     if (destroyed || !snapshot) return;
+    cachedConnectionsSnapshot = snapshot;
+    writeCache('connections', snapshot);
+    if (Number(snapshot.memory) > 0) writeCache('memory', Number(snapshot.memory));
     connections = Array.isArray(snapshot.connections) ? snapshot.connections : [];
     const nextUploadTotal = Number(snapshot.uploadTotal) || 0;
     const nextDownloadTotal = Number(snapshot.downloadTotal) || 0;
@@ -877,7 +897,7 @@ export function renderConnections(container, ctx) {
     downloadTotal = nextDownloadTotal;
     memory = Number(snapshot.memory) || 0;
     failureReported = false;
-    scheduleRender();
+    if (!ctx.deferDuringTransition?.(scheduleRender, 'conn:render')) scheduleRender();
   }
 
   let socket = null;

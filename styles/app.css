@@ -1,13 +1,13 @@
 :root {
   color-scheme: light;
-  --bg: #e9edf4;
-  --glow-a: rgba(120, 155, 255, 0.3);
-  --glow-b: rgba(255, 180, 130, 0.22);
-  --glow-c: rgba(195, 160, 255, 0.2);
-  --surface: rgba(255, 255, 255, 0.96);
-  --surface-solid: #ffffff;
-  --surface-2: #f1f4f9;
-  --surface-3: #e5eaf3;
+  --bg: #e5e8ef;
+  --glow-a: rgba(120, 155, 255, 0.12);
+  --glow-b: rgba(150, 170, 205, 0.1);
+  --glow-c: rgba(170, 160, 215, 0.06);
+  --surface: rgba(244, 246, 250, 0.96);
+  --surface-solid: #f4f6fa;
+  --surface-2: #e8ecf3;
+  --surface-3: #dce3ee;
   --text: #11151c;
   --text-secondary: #5f6878;
   --text-tertiary: #8a93a3;
@@ -262,10 +262,10 @@ textarea:focus-visible,
   backdrop-filter: blur(24px) saturate(140%);
   -webkit-backdrop-filter: blur(24px) saturate(140%);
   transition:
-    flex-basis 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    padding 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.24s ease,
-    border-color 0.24s ease;
+    flex-basis 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.28s ease,
+    border-color 0.28s ease;
 }
 
 .brand-row {
@@ -1510,8 +1510,8 @@ body.drawer-open {
   transform: translateX(calc(100% + 28px));
   will-change: transform;
   transition:
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.24s ease;
+    transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.32s ease;
 }
 
 .service-drawer.open,
@@ -2106,8 +2106,8 @@ body.drawer-open {
     border-radius: 26px 26px 0 0;
     transform: translateY(105%);
     transition:
-      transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.24s ease;
+      transform 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.32s ease;
   }
 
   .service-drawer::before,
@@ -4289,7 +4289,7 @@ span.flag-icon {
   background: rgba(13, 18, 28, 0.42);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  animation: fadeIn 0.18s ease both;
+  animation: fadeIn 0.24s ease both;
   transition: opacity 0.16s ease;
 }
 
@@ -4303,7 +4303,7 @@ span.flag-icon {
   border: 1px solid var(--border);
   border-radius: 28px;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.25);
-  animation: rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: rise 0.36s cubic-bezier(0.22, 1, 0.36, 1);
   transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
@@ -5850,15 +5850,14 @@ span.flag-icon {
     flex: 0 0 auto;
   }
 }
-/* Smooth proxy group expand / collapse */
+/* Smooth proxy group expand / collapse (no per-frame padding reflow) */
 .proxy-group {
-  transition:
-    padding 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.2s ease;
+  transition: background-color 0.2s ease;
 }
 
 .proxy-members-clip {
   overflow: hidden;
+  contain: layout;
 }
 
 .proxy-group .proxy-members,
@@ -5869,7 +5868,7 @@ span.flag-icon {
 }
 
 .group-collapse .icon {
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Sidebar sliding active pill */
@@ -7084,4 +7083,213 @@ html.theme-circle-reveal::view-transition-new(root) {
   width: 36px;
   height: 26px;
   border-radius: 6px;
+}
+
+/* Page-turn view transitions: only #view turns over live chrome (sidebar/nav/title stay live) */
+html.page-turn #view {
+  view-transition-name: page-view;
+  background: var(--bg);
+}
+
+html.page-turn .sidebar {
+  view-transition-name: side-chrome;
+}
+html.page-turn .page-head {
+  view-transition-name: head-chrome;
+}
+html.page-turn .mobile-nav {
+  view-transition-name: mob-nav-chrome;
+}
+
+html.page-turn::view-transition-group(page-view) {
+  z-index: 1 !important;
+}
+
+html.page-turn::view-transition-group(side-chrome),
+html.page-turn::view-transition-group(head-chrome),
+html.page-turn::view-transition-group(mob-nav-chrome) {
+  animation: none !important;
+  z-index: 30 !important;
+}
+
+html.page-turn::view-transition-old(side-chrome),
+html.page-turn::view-transition-old(head-chrome),
+html.page-turn::view-transition-old(mob-nav-chrome) {
+  animation: none !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+}
+
+html.page-turn::view-transition-new(side-chrome),
+html.page-turn::view-transition-new(head-chrome),
+html.page-turn::view-transition-new(mob-nav-chrome) {
+  animation: none !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+}
+
+/* When only #view changes in the area, let underlying static chrome show cleanly below transitions */
+
+html.page-turn::view-transition-group(root),
+html.page-turn::view-transition-group(page-view) {
+  animation: none !important;
+}
+
+html.page-turn::view-transition-old(root),
+html.page-turn::view-transition-new(root) {
+  animation: none !important;
+  opacity: 0 !important;
+  mix-blend-mode: normal !important;
+}
+
+html.page-turn::view-transition-image-pair(page-view) {
+  isolation: isolate;
+}
+
+html.page-turn::view-transition-old(page-view),
+html.page-turn::view-transition-new(page-view) {
+  mix-blend-mode: normal !important;
+  animation-duration: 0.5s !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+}
+
+html.page-turn::view-transition-old(page-view) {
+  z-index: 1 !important;
+}
+html.page-turn::view-transition-new(page-view) {
+  z-index: 2 !important;
+}
+
+html.page-turn.page-turn-from-bottom::view-transition-old(page-view) {
+  animation-name: pageTurnOutUp !important;
+}
+html.page-turn.page-turn-from-bottom::view-transition-new(page-view) {
+  animation-name: pageTurnInFromBottom !important;
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.08);
+}
+html.page-turn.page-turn-from-top::view-transition-old(page-view) {
+  animation-name: pageTurnOutDown !important;
+}
+html.page-turn.page-turn-from-top::view-transition-new(page-view) {
+  animation-name: pageTurnInFromTop !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+}
+html.page-turn.page-turn-from-right::view-transition-old(page-view) {
+  animation-name: pageTurnOutLeft !important;
+}
+html.page-turn.page-turn-from-right::view-transition-new(page-view) {
+  animation-name: pageTurnInFromRight !important;
+  box-shadow: -14px 0 36px rgba(0, 0, 0, 0.1);
+}
+html.page-turn.page-turn-from-left::view-transition-old(page-view) {
+  animation-name: pageTurnOutRight !important;
+}
+html.page-turn.page-turn-from-left::view-transition-new(page-view) {
+  animation-name: pageTurnInFromLeft !important;
+  box-shadow: 14px 0 36px rgba(0, 0, 0, 0.1);
+}
+
+@keyframes pageTurnOutUp {
+  0% { opacity: 1; transform: translateY(0); }
+  45% { opacity: 0; }
+  100% { opacity: 0; transform: translateY(-8%); }
+}
+@keyframes pageTurnInFromBottom {
+  from { opacity: 1; transform: translateY(30%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pageTurnOutDown {
+  0% { opacity: 1; transform: translateY(0); }
+  45% { opacity: 0; }
+  100% { opacity: 0; transform: translateY(8%); }
+}
+@keyframes pageTurnInFromTop {
+  from { opacity: 1; transform: translateY(-30%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pageTurnOutLeft {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0.3; transform: translateX(-24%); }
+}
+@keyframes pageTurnInFromRight {
+  from { opacity: 1; transform: translateX(100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes pageTurnOutRight {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0.3; transform: translateX(24%); }
+}
+@keyframes pageTurnInFromLeft {
+  from { opacity: 1; transform: translateX(-100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Slower fallback enter animation when View Transitions unsupported */
+.view-enter {
+  animation: viewEnterFallback 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes viewEnterFallback {
+  from { opacity: 0.25; transform: translateY(20px); }
+  to { opacity: 1; transform: none; }
+}
+#view[data-turn-axis="x"].view-enter {
+  animation-name: viewEnterFallbackX;
+}
+@keyframes viewEnterFallbackX {
+  from { opacity: 0.25; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+#view[data-turn-axis="x"][data-turn-forward="0"].view-enter {
+  animation-name: viewEnterFallbackXBack;
+}
+@keyframes viewEnterFallbackXBack {
+  from { opacity: 0.25; transform: translateX(-28px); }
+  to { opacity: 1; transform: none; }
+}
+
+.drawer-backdrop { transition: opacity 0.34s ease; }
+
+html, body { overflow-x: clip; }
+.page-head { position: relative; z-index: 25; }
+.page-turn-old-sheet { user-select: none; }
+
+/* Skip offscreen card layout/paint on long pages for instant first paint */
+.main[data-route="tools"] .tools-grid > .card,
+.main[data-route="tools"] > .card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+/* Mobile GPU theme ripple overlay */
+.theme-ripple-overlay {
+  position: fixed;
+  z-index: 2147483647;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  contain: strict;
+  user-select: none;
+}
+/* Collapsed group headers are short (~60px); never lay them out at 360px placeholder size */
+.proxy-group.collapsed { content-visibility: visible; contain-intrinsic-size: none; }
+
+/* Prevent scrollbar appearance width shifts and keep globe row badges layout-stable */
+html { scrollbar-gutter: stable; }
+.gn-active { display: block; min-height: 11px; line-height: 11px; font-variant-numeric: tabular-nums; }
+.globe-stats { font-variant-numeric: tabular-nums; }
+
+/* Keep page title Y position identical on Dashboard and other routes */
+@media (min-width: 1281px) {
+  .main[data-route="dashboard"] > .page-head {
+    min-height: 58px;
+    padding: 4px 8px 16px;
+  }
+}
+
+/* Uniform main top padding across routes so page titles never jump */
+@media (min-width: 981px) {
+  .main { padding-top: 0; }
 }

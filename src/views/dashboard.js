@@ -1,4 +1,5 @@
 import { brandIcon, icon } from '../icons.js';
+import { readCache, writeCache } from '../page-cache.js';
 import { groupIconElement } from '../group-icon.js';
 import { flagIconElement } from '../flag-icon.js';
 import { emptyState, h, openModal, toast } from '../ui.js?v=20261225-1';
@@ -203,6 +204,17 @@ function splitRoute(connection) {
   if (exit) return 'proxy';
   return 'unknown';
 }
+
+const dashboardStaticCache = {
+  proxies: null,
+  configs: null,
+  version: null,
+  ping: null,
+};
+
+const cachedServiceResults = {};
+let cachedUpSamples = null;
+let cachedDownSamples = null;
 
 export function renderDashboard(container, ctx) {
   container.innerHTML = `
@@ -439,7 +451,7 @@ export function renderDashboard(container, ctx) {
   let reportedFailure = false;
   let serviceDrawer = null;
   let groupDrawer = null;
-  let serviceResults = {};
+  let serviceResults = cachedServiceResults;
   let connectionFilter = 'all';
   let connectionSort = 'default';
   let previousConnectionSnapshot = new Map();
@@ -456,17 +468,26 @@ export function renderDashboard(container, ctx) {
   let ipRetryTimer = null;
   let ipRetryCount = 0;
   let streamController = new AbortController();
-  const upSamples = Array.from({ length: 60 }, () => 0);
-  const downSamples = Array.from({ length: 60 }, () => 0);
+  const initialConnSnap = readCache('connections');
+  const initialTraffic = readCache('traffic');
+  const upSamples = cachedUpSamples ? [...cachedUpSamples] : Array.from({ length: 60 }, () => Number(initialTraffic?.up) || 0);
+  const downSamples = cachedDownSamples ? [...cachedDownSamples] : Array.from({ length: 60 }, () => Number(initialTraffic?.down) || 0);
   const data = {
-    version: ctx.version ?? null,
-    configs: null,
-    proxies: {},
-    connections: [],
-    memory: 0,
-    ping: null,
-    traffic: { up: 0, down: 0, upTotal: 0, downTotal: 0 },
-    trafficSeen: false,
+    version: dashboardStaticCache.version ?? ctx.version ?? null,
+    configs: dashboardStaticCache.configs ? { ...dashboardStaticCache.configs } : readCache('configs') ? { ...readCache('configs') } : null,
+    proxies: dashboardStaticCache.proxies ? { ...dashboardStaticCache.proxies } : readCache('proxies') ? { ...readCache('proxies') } : {},
+    connections: Array.isArray(initialConnSnap?.connections) ? initialConnSnap.connections : [],
+    memory: Number(readCache('memory')) || Number(initialConnSnap?.memory) || 0,
+    ping: dashboardStaticCache.ping,
+    traffic: initialTraffic
+      ? { ...initialTraffic }
+      : {
+          up: 0,
+          down: 0,
+          upTotal: Number(initialConnSnap?.uploadTotal) || 0,
+          downTotal: Number(initialConnSnap?.downloadTotal) || 0,
+        },
+    trafficSeen: Boolean(initialTraffic),
   };
 
   function reportFailure(error) {
@@ -1245,7 +1266,7 @@ export function renderDashboard(container, ctx) {
     } else {
       drawer.backdrop.classList.remove('open');
       drawer.panel.classList.remove('open');
-      window.setTimeout(remove, 340);
+      window.setTimeout(remove, 470);
     }
     if (!destroyed) renderServices();
   }
@@ -1293,8 +1314,12 @@ export function renderDashboard(container, ctx) {
     } finally {
       serviceBusy.delete(service.id);
       if (!destroyed) {
-        renderServices();
-        if (serviceTargetNode(service) !== target) syncServiceStatus();
+        const runServiceDom = () => {
+          if (destroyed) return;
+          renderServices();
+          if (serviceTargetNode(service) !== target) syncServiceStatus();
+        };
+        if (!ctx.deferDuringTransition?.(runServiceDom, 'dash:serviceResults')) runServiceDom();
       }
     }
   }
@@ -1889,7 +1914,7 @@ export function renderDashboard(container, ctx) {
     } else {
       drawer.backdrop.classList.remove('open');
       drawer.panel.classList.remove('open');
-      window.setTimeout(remove, 340);
+      window.setTimeout(remove, 470);
     }
   }
 
@@ -1905,6 +1930,8 @@ export function renderDashboard(container, ctx) {
   }
 
   function renderConnectionSnapshot(snapshot) {
+    if (snapshot && typeof snapshot === 'object') writeCache('connections', snapshot);
+    if (Number(snapshot?.memory) > 0) writeCache('memory', Number(snapshot.memory));
     const connections = Array.isArray(snapshot?.connections) ? snapshot.connections : [];
     const now = Date.now();
     const nextSnapshot = new Map();
@@ -1934,9 +1961,13 @@ export function renderDashboard(container, ctx) {
     data.traffic.upTotal = Number(snapshot?.uploadTotal) || data.traffic.upTotal;
     data.traffic.downTotal = Number(snapshot?.downloadTotal) || data.traffic.downTotal;
     if (!data.memory) data.memory = Number(snapshot?.memory) || 0;
-    renderConnections();
-    renderMemory();
-    renderTraffic();
+    const runConnDom = () => {
+      if (destroyed) return;
+      renderConnections();
+      renderMemory();
+      renderTraffic();
+    };
+    if (!ctx.deferDuringTransition?.(runConnDom, 'dash:connSnap')) runConnDom();
   }
 
   async function loadStatic() {
@@ -1961,10 +1992,12 @@ export function renderDashboard(container, ctx) {
       }
       if (configResult.status === 'fulfilled') {
         data.configs = configResult.value;
+        writeCache('configs', data.configs);
         anySuccess = true;
       }
       if (proxyResult.status === 'fulfilled') {
         data.proxies = proxyResult.value ?? {};
+        writeCache('proxies', data.proxies);
         if (
           recentGroupSelection &&
           Date.now() - recentGroupSelection.at < 5000 &&
@@ -1979,10 +2012,18 @@ export function renderDashboard(container, ctx) {
         anySuccess = true;
       }
       if (anySuccess) {
+        dashboardStaticCache.proxies = data.proxies;
+        dashboardStaticCache.configs = data.configs;
+        dashboardStaticCache.version = data.version;
+        dashboardStaticCache.ping = data.ping;
         reportedFailure = false;
-        renderStatic();
-        renderConnections();
-        syncServiceStatus();
+        const runStaticRefresh = () => {
+          if (destroyed) return;
+          renderStatic();
+          renderConnections();
+          syncServiceStatus();
+        };
+        if (!ctx.deferDuringTransition?.(runStaticRefresh, 'dash:static')) runStaticRefresh();
       } else {
         reportFailure(results.find((result) => result.status === 'rejected')?.reason);
         setRunning(false);
@@ -2030,11 +2071,24 @@ export function renderDashboard(container, ctx) {
       downSamples.push(data.traffic.down);
       if (upSamples.length > 60) upSamples.shift();
       if (downSamples.length > 60) downSamples.shift();
-      renderTraffic();
+      writeCache('traffic', { ...data.traffic });
+      cachedUpSamples = [...upSamples];
+      cachedDownSamples = [...downSamples];
+      const runTraffic = () => {
+        if (!destroyed) renderTraffic();
+      };
+      if (!ctx.deferDuringTransition?.(runTraffic, 'dash:traffic')) runTraffic();
     });
     streamLoop('/memory', (message) => {
-      data.memory = Number(message?.inuse) || 0;
-      renderMemory();
+      // Core emits an initial {"inuse":0} placeholder frame before first real sample; ignore it.
+      const memBytes = Number(message?.inuse) || 0;
+      if (memBytes <= 0) return;
+      data.memory = memBytes;
+      writeCache('memory', data.memory);
+      const runMemory = () => {
+        if (!destroyed) renderMemory();
+      };
+      if (!ctx.deferDuringTransition?.(runMemory, 'dash:memory')) runMemory();
     });
     connectionsLoop();
   }
@@ -2187,6 +2241,10 @@ export function renderDashboard(container, ctx) {
 
   renderIpSource();
   renderIpInfo();
+  if (Object.keys(data.proxies).length > 0) renderStatic();
+  renderMemory();
+  renderTraffic();
+  if (initialConnSnap) renderConnectionSnapshot(initialConnSnap);
   startStreams();
   loadStatic().then(() => {
     if (!destroyed) loadIpInfo({ force: false });

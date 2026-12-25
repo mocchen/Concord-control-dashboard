@@ -1,4 +1,5 @@
 import { icon } from '../icons.js';
+import { readCache, fetchShared } from '../page-cache.js';
 import {
   confirmDialog,
   h,
@@ -109,6 +110,23 @@ function actionRow(action, iconName, title, description, danger = false) {
     h('span', { class: 'action-chevron', html: icon('chevronRight', 16) }),
   );
   return button;
+}
+
+let cachedToolsSplit = null;
+let cachedToolsProviders = null;
+let cachedToolsGeoConfigs = null;
+
+export function primeToolsSplitCache(proxies, mode) {
+  if (proxies && typeof proxies === 'object') {
+    cachedToolsSplit = { proxies, mode: String(mode || 'rule').toLowerCase() };
+  }
+}
+
+export function primeToolsProvidersCache(proxy, rules) {
+  cachedToolsProviders = {
+    proxy: proxy && typeof proxy === 'object' ? proxy : {},
+    rules: rules && typeof rules === 'object' ? rules : {},
+  };
 }
 
 export function renderTools(container, ctx) {
@@ -320,7 +338,7 @@ export function renderTools(container, ctx) {
   };
 
   let destroyed = false;
-  let geoConfigs = null;
+  let geoConfigs = cachedToolsGeoConfigs || readCache('configs') || null;
   let geoLoading = false;
   let proxyProviders = {};
   let ruleProviders = {};
@@ -499,8 +517,14 @@ export function renderTools(container, ctx) {
     if (geoLoading || destroyed) return;
     geoLoading = true;
     try {
-      geoConfigs = await ctx.api.configs({ timeout: 10_000 });
-      if (!destroyed) renderGeo();
+      geoConfigs = await fetchShared('configs', () => ctx.api.configs({ timeout: 10_000 }), { ttl: 5000 });
+      cachedToolsGeoConfigs = geoConfigs;
+      if (!destroyed) {
+        const runGeoDom = () => {
+          if (!destroyed) renderGeo();
+        };
+        if (!ctx.deferDuringTransition?.(runGeoDom, 'tools:geo')) runGeoDom();
+      }
     } catch (error) {
       if (!destroyed && !isAbortError(error)) {
         refs.geoAuto.textContent = '自动更新：不可用';
@@ -678,9 +702,14 @@ export function renderTools(container, ctx) {
       } else {
         ruleProvidersError = ruleResult.reason?.message || '无法读取规则提供者。';
       }
+      cachedToolsProviders = { proxy: proxyProviders, rules: ruleProviders };
       if (!destroyed) {
-        renderProxyProviders();
-        renderRuleProviders();
+        const run = () => {
+          if (destroyed) return;
+          renderProxyProviders();
+          renderRuleProviders();
+        };
+        if (!ctx.deferDuringTransition?.(run, 'tools:providers')) run();
       }
       if (!quiet) {
         if (proxyResult.status === 'rejected' && !isAbortError(proxyResult.reason)) {
@@ -718,8 +747,12 @@ export function renderTools(container, ctx) {
     } finally {
       providerBusy.delete(busyKey);
       if (!destroyed) {
-        renderProxyProviders();
-        renderRuleProviders();
+        const run = () => {
+          if (destroyed) return;
+          renderProxyProviders();
+          renderRuleProviders();
+        };
+        if (!ctx.deferDuringTransition?.(run, 'tools:providers')) run();
       }
     }
   }
@@ -832,8 +865,8 @@ export function renderTools(container, ctx) {
     if (manual) setButtonBusy(refs.splitRefresh, true, '刷新中…');
     try {
       const [proxyResult, configResult] = await Promise.allSettled([
-        ctx.api.proxies({ timeout: 10_000 }),
-        ctx.api.configs({ timeout: 10_000 }),
+        fetchShared('proxies', () => ctx.api.proxies({ timeout: 10_000 }), { ttl: 2000 }),
+        fetchShared('configs', () => ctx.api.configs({ timeout: 10_000 }), { ttl: 5000 }),
       ]);
       if (proxyResult.status === 'rejected') throw proxyResult.reason;
       splitProxies = proxyResult.value || {};
@@ -841,7 +874,13 @@ export function renderTools(container, ctx) {
         splitMode = String(configResult.value?.mode || 'rule').toLowerCase();
       }
       splitLoaded = true;
-      if (!destroyed) renderSplitList();
+      cachedToolsSplit = { proxies: splitProxies, mode: splitMode };
+      if (!destroyed) {
+        const run = () => {
+          if (!destroyed) renderSplitList();
+        };
+        if (!ctx.deferDuringTransition?.(run, 'tools:split')) run();
+      }
       if (manual && !destroyed) toast('分流信息已刷新。', 'success', { duration: 1800 });
     } catch (error) {
       if (!destroyed && !isAbortError(error)) {
@@ -1074,7 +1113,21 @@ export function renderTools(container, ctx) {
   renderTheme();
   renderVersion(ctx.version);
   renderTestUrl();
+  const initialSplitProxies = cachedToolsSplit?.proxies || readCache('proxies');
+  if (initialSplitProxies) {
+    splitProxies = initialSplitProxies;
+    splitMode = cachedToolsSplit?.mode || 'rule';
+    splitLoaded = true;
+    renderSplitList();
+  }
+  if (cachedToolsProviders) {
+    proxyProviders = cachedToolsProviders.proxy;
+    ruleProviders = cachedToolsProviders.rules;
+    renderProxyProviders();
+    renderRuleProviders();
+  }
   loadGeo();
+  if (geoConfigs) renderGeo();
   loadProviders();
   loadSplit();
 
