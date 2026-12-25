@@ -9,13 +9,13 @@
 
 ## 截图
 
-![Concord 控制面板浅色主题](screenshots/dashboard-light.png)
+![Concord 控制面板浅色主题](screenshots/preview-light.png)
 
-![Concord 控制面板深色主题](screenshots/dashboard-dark.png)
+![Concord 控制面板深色主题](screenshots/preview-dark.png)
 
-![手机上的 Concord 控制面板](screenshots/dashboard-mobile.png)
+![手机上的 Concord 控制面板](screenshots/preview-mobile.png)
 
-![节点地球（3D 点阵星图）](screenshots/globe.png)
+![节点地球（3D 点阵星图）](screenshots/preview-globe.png)
 
 以上截图均通过 `node dev-server.mjs --mock` 的虚构演示数据生成，不包含任何真实节点、IP 或内网信息。
 
