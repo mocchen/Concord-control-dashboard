@@ -67,12 +67,25 @@ function node(name, type, delay) {
 }
 
 const nodeDefinitions = [
-  ['United States 01', 'Shadowsocks', 38],
-  ['United States 02', 'Vmess', 142],
-  ['Hong Kong 01', 'Trojan', 64],
-  ['Singapore 01', 'Hysteria2', 92],
-  ['Japan 01', 'VLESS', 121],
-  ['Germany 01', 'AnyTLS', 180],
+  ['Hong Kong 01', 'Trojan', 38],
+  ['Hong Kong 02', 'Shadowsocks', 45],
+  ['Hong Kong 03', 'VLESS', 52],
+  ['Japan 01', 'VLESS', 68],
+  ['Japan 02', 'Trojan', 74],
+  ['Singapore 01', 'Hysteria2', 58],
+  ['Singapore 02', 'Shadowsocks', 63],
+  ['Taiwan 01', 'Shadowsocks', 41],
+  ['Korea 01', 'Trojan', 49],
+  ['United States 01', 'Shadowsocks', 128],
+  ['United States 02', 'Vmess', 136],
+  ['United States 03', 'AnyTLS', 149],
+  ['United Kingdom 01', 'Trojan', 165],
+  ['Germany 01', 'AnyTLS', 158],
+  ['France 01', 'Shadowsocks', 171],
+  ['Canada 01', 'Vmess', 156],
+  ['Australia 01', 'Hysteria2', 176],
+  ['Netherlands 01', 'VLESS', 162],
+  ['India 01', 'Trojan', 142],
 ];
 
 const proxies = Object.fromEntries(
@@ -110,27 +123,26 @@ function group(name, type, nowName, members, iconName = '') {
 const streamingIcon =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#2f7cf6"/><path d="m10 7 7 5-7 5Z" fill="#ffffff"/></svg>';
 
-proxies.Proxy = group('Proxy', 'Selector', 'United States 01', allNodes, 'globe');
-proxies.Auto = group('Auto', 'URLTest', 'Japan 01', [
-  'United States 01',
-  'United States 02',
-  'Hong Kong 01',
-  'Singapore 01',
-  'Japan 01',
-], 'activity');
-proxies.Streaming = group('Streaming', 'Selector', 'Hong Kong 01', [
-  'Hong Kong 01',
-  'Singapore 01',
-  'Japan 01',
-], streamingIcon);
+const asiaNodes = ['Hong Kong 01', 'Hong Kong 02', 'Japan 01', 'Japan 02', 'Singapore 01', 'Taiwan 01', 'Korea 01'];
+const usNodes = ['United States 01', 'United States 02', 'United States 03'];
+
+proxies.Proxy = group('Proxy', 'Selector', 'Hong Kong 01', allNodes, 'globe');
+proxies.Auto = group('Auto', 'URLTest', 'Japan 01', [...asiaNodes, 'United States 01', 'Singapore 02'], 'activity');
+proxies.Streaming = group('Streaming', 'Selector', 'Japan 02', [...asiaNodes, ...usNodes], streamingIcon);
+proxies.AI = group('AI', 'Selector', 'United States 01', [...usNodes, 'Japan 01', 'Singapore 01', 'United Kingdom 01'], 'bolt');
+proxies.Google = group('Google', 'Selector', 'Hong Kong 01', ['Hong Kong 01', 'Japan 01', 'United States 01'], 'globe');
+proxies.YouTube = group('YouTube', 'Selector', 'Hong Kong 02', ['Hong Kong 02', 'Hong Kong 03', 'Japan 01', 'United States 02'], streamingIcon);
+proxies.Final = group('Final', 'Selector', 'Proxy', ['Proxy', ...allNodes], 'shield');
 proxies.GLOBAL = group('GLOBAL', 'Selector', 'Proxy', [
   'Proxy',
   'Auto',
   'Streaming',
+  'AI',
   'DIRECT',
 ], 'shield');
-// Match real cores, which mark the synthetic GLOBAL group as hidden.
 proxies.GLOBAL.hidden = true;
+proxies.DIRECT = { ...node('DIRECT', 'Direct', 0), history: [] };
+proxies.REJECT = { ...node('REJECT', 'Reject', 0), history: [] };
 
 const configs = {
   port: 0,
@@ -167,11 +179,24 @@ const configs = {
 };
 
 const rules = [
-  { type: 'DomainSuffix', payload: 'google.com', proxy: 'Proxy' },
+  { type: 'DomainSuffix', payload: 'google.com', proxy: 'Google' },
+  { type: 'DomainSuffix', payload: 'youtube.com', proxy: 'YouTube' },
+  { type: 'DomainSuffix', payload: 'openai.com', proxy: 'AI' },
+  { type: 'DomainSuffix', payload: 'chatgpt.com', proxy: 'AI' },
+  { type: 'DomainSuffix', payload: 'anthropic.com', proxy: 'AI' },
   { type: 'DomainSuffix', payload: 'github.com', proxy: 'Proxy' },
+  { type: 'DomainSuffix', payload: 'netflix.com', proxy: 'Streaming' },
+  { type: 'DomainSuffix', payload: 'spotify.com', proxy: 'Streaming' },
   { type: 'DomainKeyword', payload: 'telegram', proxy: 'Proxy' },
+  { type: 'GeoSite', payload: 'category-ai-!cn', proxy: 'AI' },
+  { type: 'GeoSite', payload: 'google', proxy: 'Google' },
+  { type: 'GeoSite', payload: 'youtube', proxy: 'YouTube' },
   { type: 'IPCIDR', payload: '10.0.0.0/8', proxy: 'DIRECT' },
-  { type: 'Match', payload: '', proxy: 'Proxy' },
+  { type: 'IPCIDR', payload: '172.16.0.0/12', proxy: 'DIRECT' },
+  { type: 'IPCIDR', payload: '192.168.0.0/16', proxy: 'DIRECT' },
+  { type: 'GeoSite', payload: 'cn', proxy: 'DIRECT' },
+  { type: 'GeoIP', payload: 'cn', proxy: 'DIRECT' },
+  { type: 'Match', payload: '', proxy: 'Final' },
 ];
 
 function connection({
@@ -232,106 +257,67 @@ function connection({
 
 let connections = [
   connection({
-    id: 1,
-    process: 'Safari',
-    processPath: '/Applications/Safari.app',
-    sourceIP: '192.168.1.24',
-    sourcePort: 51244,
-    host: 'www.youtube.com',
-    destinationIP: '203.0.113.206',
-    destinationPort: 443,
-    network: 'tcp',
-    chain: ['United States 01', 'Proxy'],
-    rule: 'DomainSuffix',
-    rulePayload: 'youtube.com',
-    download: bytes(2.3 * 1024 * 1024),
-    upload: bytes(92 * 1024),
-    age: 84,
+    id: 1, process: 'Chrome', processPath: '/Applications/Google Chrome.app',
+    sourceIP: '192.168.1.24', sourcePort: 51244, host: 'www.youtube.com',
+    destinationIP: '203.0.113.206', destinationPort: 443, network: 'tcp',
+    chain: ['Hong Kong 02', 'YouTube'], rule: 'DomainSuffix', rulePayload: 'youtube.com',
+    download: bytes(4.8 * 1024 * 1024), upload: bytes(128 * 1024), age: 96,
   }),
   connection({
-    id: 2,
-    process: 'Google Chrome',
-    processPath: '/Applications/Google Chrome.app',
-    sourceIP: '192.168.1.24',
-    sourcePort: 51245,
-    host: 'github.com',
-    destinationIP: '198.51.100.3',
-    destinationPort: 443,
-    network: 'tcp',
-    chain: ['United States 01', 'Proxy'],
-    rule: 'DomainSuffix',
-    rulePayload: 'github.com',
-    download: bytes(8.2 * 1024 * 1024),
-    upload: bytes(92 * 1024),
-    age: 132,
+    id: 2, process: 'ChatGPT', processPath: '/Applications/ChatGPT.app',
+    sourceIP: '192.168.1.24', sourcePort: 51245, host: 'api.openai.com',
+    destinationIP: '198.51.100.18', destinationPort: 443, network: 'tcp',
+    chain: ['United States 01', 'AI'], rule: 'DomainSuffix', rulePayload: 'openai.com',
+    download: bytes(2.1 * 1024 * 1024), upload: bytes(260 * 1024), age: 64,
   }),
   connection({
-    id: 3,
-    process: 'Telegram',
-    processPath: '/Applications/Telegram.app',
-    sourceIP: '192.168.1.24',
-    sourcePort: 51246,
-    host: '203.0.113.51',
-    destinationIP: '203.0.113.51',
-    destinationPort: 443,
-    network: 'udp',
-    chain: ['Singapore 01', 'Proxy'],
-    rule: 'DomainKeyword',
-    rulePayload: 'telegram',
-    download: bytes(3.0 * 1024 * 1024),
-    upload: bytes(918 * 1024),
-    age: 47,
+    id: 3, process: 'Telegram', processPath: '/Applications/Telegram.app',
+    sourceIP: '192.168.1.23', sourcePort: 51246, host: 'api.telegram.org',
+    destinationIP: '203.0.113.51', destinationPort: 443, network: 'tcp',
+    chain: ['Japan 01', 'Auto'], rule: 'DomainKeyword', rulePayload: 'telegram',
+    download: bytes(3.2 * 1024 * 1024), upload: bytes(512 * 1024), age: 42,
   }),
   connection({
-    id: 4,
-    process: 'Spotify',
-    processPath: '/Applications/Spotify.app',
-    sourceIP: '192.168.1.24',
-    sourcePort: 51247,
-    host: 'audio-fa.scdn.co',
-    destinationIP: '198.51.100.25',
-    destinationPort: 443,
-    network: 'tcp',
-    chain: ['Hong Kong 01', 'Streaming'],
-    rule: 'DomainSuffix',
-    rulePayload: 'scdn.co',
-    download: bytes(43.9 * 1024 * 1024),
-    upload: bytes(37.1 * 1024),
-    age: 218,
+    id: 4, process: 'Spotify', processPath: '/Applications/Spotify.app',
+    sourceIP: '192.168.1.25', sourcePort: 51247, host: 'audio-fa.scdn.co',
+    destinationIP: '198.51.100.25', destinationPort: 443, network: 'tcp',
+    chain: ['Japan 02', 'Streaming'], rule: 'DomainSuffix', rulePayload: 'scdn.co',
+    download: bytes(8.6 * 1024 * 1024), upload: bytes(48 * 1024), age: 218,
   }),
   connection({
-    id: 5,
-    process: 'Slack',
-    processPath: '/Applications/Slack.app',
-    sourceIP: '192.168.1.24',
-    sourcePort: 51248,
-    host: 'files.slack.com',
-    destinationIP: '203.0.113.90',
-    destinationPort: 443,
-    network: 'tcp',
-    chain: ['Japan 01', 'Proxy'],
-    rule: 'DomainSuffix',
-    rulePayload: 'slack.com',
-    download: bytes(1.4 * 1024 * 1024),
-    upload: bytes(420 * 1024),
-    age: 33,
+    id: 5, process: 'Code', processPath: '/usr/local/bin/code',
+    sourceIP: '192.168.1.24', sourcePort: 51248, host: 'github.com',
+    destinationIP: '203.0.113.90', destinationPort: 443, network: 'tcp',
+    chain: ['Singapore 01', 'Proxy'], rule: 'DomainSuffix', rulePayload: 'github.com',
+    download: bytes(12.4 * 1024 * 1024), upload: bytes(920 * 1024), age: 155,
   }),
   connection({
-    id: 6,
-    process: 'curl',
-    processPath: '/usr/bin/curl',
-    sourceIP: '127.0.0.1',
-    sourcePort: 51249,
-    host: 'www.gstatic.com',
-    destinationIP: '192.0.2.99',
-    destinationPort: 443,
-    network: 'tcp',
-    chain: ['DIRECT'],
-    rule: 'Match',
-    rulePayload: '',
-    download: bytes(168 * 1024),
-    upload: bytes(4 * 1024),
-    age: 12,
+    id: 6, process: 'curl', processPath: '/usr/bin/curl',
+    sourceIP: '192.168.1.30', sourcePort: 51249, host: 'api.github.com',
+    destinationIP: '192.0.2.99', destinationPort: 443, network: 'tcp',
+    chain: ['Singapore 01', 'Proxy'], rule: 'DomainSuffix', rulePayload: 'github.com',
+    download: bytes(680 * 1024), upload: bytes(64 * 1024), age: 24,
+  }),
+  connection({
+    id: 7, process: 'Quinn', processPath: '/usr/sbin/quinn',
+    sourceIP: '192.168.1.28', sourcePort: 51250, host: 'www.google.com',
+    destinationIP: '203.0.113.77', destinationPort: 443, network: 'udp',
+    chain: ['Hong Kong 01', 'Google'], rule: 'GeoSite', rulePayload: 'google',
+    download: bytes(1.9 * 1024 * 1024), upload: bytes(140 * 1024), age: 58,
+  }),
+  connection({
+    id: 8, process: 'Netflix', processPath: '/Applications/Netflix.app',
+    sourceIP: '192.168.1.31', sourcePort: 51251, host: 'www.netflix.com',
+    destinationIP: '198.51.100.60', destinationPort: 443, network: 'tcp',
+    chain: ['United States 02', 'Streaming'], rule: 'DomainSuffix', rulePayload: 'netflix.com',
+    download: bytes(28.4 * 1024 * 1024), upload: bytes(220 * 1024), age: 312,
+  }),
+  connection({
+    id: 9, process: 'Slack', processPath: '/Applications/Slack.app',
+    sourceIP: '192.168.1.22', sourcePort: 51252, host: 'files.slack.com',
+    destinationIP: '203.0.113.112', destinationPort: 443, network: 'tcp',
+    chain: ['Hong Kong 03', 'Proxy'], rule: 'DomainKeyword', rulePayload: 'slack',
+    download: bytes(1.4 * 1024 * 1024), upload: bytes(310 * 1024), age: 33,
   }),
 ];
 
@@ -511,7 +497,9 @@ async function handleApi(req, res, url) {
       sendJson(res, 404, { message: 'Resource not found' });
       return true;
     }
-    const delay = item.history?.[item.history.length - 1]?.delay ?? 0;
+    const base = item.history?.[item.history.length - 1]?.delay ?? 60;
+    const delay = Math.max(18, Math.round(base + (Math.random() * 16 - 8)));
+    item.history = [...(item.history || []).slice(-9), { time: iso(), delay }];
     sendJson(res, 200, { delay });
     return true;
   }
@@ -550,7 +538,7 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === '/rules' && method === 'GET') {
-    sendJson(res, 200, { rules });
+    sendJson(res, 200, { rules: rules.map((r, index) => ({ ...r, index, extra: {} })) });
     return true;
   }
 

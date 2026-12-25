@@ -6,7 +6,7 @@ import {
   setLanguage,
   t,
   translateTree,
-} from './i18n.js?v=20261225-31';
+} from './i18n.js?v=20261225-40';
 import {
   apiDisplay,
   isAbortError,
@@ -21,6 +21,7 @@ import {
 } from './ui.js?v=20261225-1';
 import { renderDashboard } from './views/dashboard.js?v=20261225-24';
 import { renderProxies } from './views/proxies.js?v=20261225-12';
+import { renderGlobe } from './views/globe.js?v=2026122543';
 import { renderConnections } from './views/connections.js?v=20261225-2';
 import { renderLogs } from './views/logs.js';
 import { renderRules } from './views/rules.js?v=20261225-23';
@@ -38,6 +39,7 @@ const KEYS = {
 const ROUTES = [
   { id: 'dashboard', label: '仪表盘', icon: 'dashboard', render: renderDashboard },
   { id: 'proxies', label: '代理', icon: 'globe', render: renderProxies },
+  { id: 'globe', label: '地球', icon: 'orbit', render: renderGlobe },
   { id: 'connections', label: '连接', icon: 'connections', render: renderConnections },
   { id: 'rules', label: '规则', icon: 'route', render: renderRules },
   { id: 'logs', label: '日志', icon: 'logs', render: renderLogs },
