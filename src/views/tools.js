@@ -143,7 +143,7 @@ export function renderTools(container, ctx) {
             ${icon('moon', 18)}<span>深色</span>
           </button>
         </div>
-        <p class="tool-hint">面板默认跟随设备外观。浅色使用蓝色强调色，深色使用暖橙色强调色，与 FlClash 一致。</p>
+        <p class="tool-hint">面板默认跟随设备外观。浅色使用蓝色强调色，深色采用黑白蓝配色。</p>
       </section>
 
       <section class="card tool-card tool-geo-card">

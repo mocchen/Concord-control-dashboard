@@ -194,6 +194,7 @@ const DICTIONARY = {
   ' 项实时连通性': ' live checks',
   '当前：': 'Current: ',
   '刷新 IP 信息': 'Refresh IP info',
+  'IP 信息': 'IP Info',
   '当前未选择节点': 'No node selected',
   '搜索节点': 'Search nodes',
   '测试组内节点延迟': 'Test group latency',
@@ -357,8 +358,8 @@ const DICTIONARY = {
   '主题': 'Theme',
   '浅色': 'Light',
   '深色': 'Dark',
-  '面板默认跟随设备外观。浅色使用蓝色强调色，深色使用暖橙色强调色，与 FlClash 一致。':
-    'The panel follows the device appearance by default. Light mode uses a blue accent, dark mode uses a warm orange accent, matching FlClash.',
+  '面板默认跟随设备外观。浅色使用蓝色强调色，深色采用黑白蓝配色。':
+    'The panel follows your device appearance by default. Light mode uses a blue accent, dark mode uses a black, white, and blue palette.',
   'Geo 资源': 'Geo resources',
   '更新全部': 'Update all',
   '自动更新：—': 'Auto update: —',

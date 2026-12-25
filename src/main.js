@@ -6,7 +6,7 @@ import {
   setLanguage,
   t,
   translateTree,
-} from './i18n.js?v=20261225-12';
+} from './i18n.js?v=20261225-31';
 import {
   apiDisplay,
   isAbortError,
@@ -19,12 +19,12 @@ import {
   setButtonBusy,
   toast,
 } from './ui.js?v=20261225-1';
-import { renderDashboard } from './views/dashboard.js?v=20261225-16';
+import { renderDashboard } from './views/dashboard.js?v=20261225-24';
 import { renderProxies } from './views/proxies.js?v=20261225-12';
 import { renderConnections } from './views/connections.js?v=20261225-2';
 import { renderLogs } from './views/logs.js';
-import { renderRules } from './views/rules.js?v=20261225-2';
-import { renderTools } from './views/tools.js?v=20261225-6';
+import { renderRules } from './views/rules.js?v=20261225-23';
+import { renderTools } from './views/tools.js?v=20261225-31';
 
 const KEYS = {
   api: 'concord.dashboard.api',
@@ -169,6 +169,10 @@ function cacheElements() {
 }
 
 function bindEvents() {
+  window.addEventListener('resize', () => {
+    syncNavPill(true);
+    syncMobilePill(true);
+  });
   const onNavClick = (event) => {
     const button = event.target.closest('[data-route]');
     if (button) navigate(button.dataset.route);
@@ -204,6 +208,81 @@ function renderNavActive() {
     else button.removeAttribute('aria-current');
   }
   if (els.view?.parentElement) els.view.parentElement.dataset.route = state.route;
+  syncNavPill();
+  syncMobilePill();
+}
+
+function syncMobilePill(instant = false) {
+  if (!els.mobileNav) return;
+  let pill = document.getElementById('mobile-nav-pill');
+  let created = false;
+  if (!pill || pill.parentElement !== els.mobileNav) {
+    pill = h('span', {
+      class: 'mobile-nav-pill',
+      id: 'mobile-nav-pill',
+      'aria-hidden': 'true',
+    });
+    els.mobileNav.prepend(pill);
+    created = true;
+  }
+  const activeBtn = els.mobileNav.querySelector('.mobile-nav-item.active');
+  if (!activeBtn || !window.matchMedia('(max-width: 980px)').matches) {
+    pill.style.opacity = '0';
+    return;
+  }
+  const iconEl = activeBtn.querySelector('.mobile-nav-icon');
+  const navRect = els.mobileNav.getBoundingClientRect();
+  const r = (iconEl || activeBtn).getBoundingClientRect();
+  const x = Math.round(r.left - navRect.left);
+  const y = Math.round(r.top - navRect.top);
+  const w = Math.round(Math.max(r.width, 38));
+  const hgt = Math.round(r.height);
+  if (created || instant) {
+    pill.classList.add('no-transition');
+    pill.style.opacity = '1';
+    pill.style.width = `${w}px`;
+    pill.style.height = `${hgt}px`;
+    pill.style.transform = `translate(${x}px, ${y}px)`;
+    void pill.offsetWidth;
+    requestAnimationFrame(() => pill.classList.remove('no-transition'));
+    return;
+  }
+  pill.style.opacity = '1';
+  pill.style.width = `${w}px`;
+  pill.style.height = `${hgt}px`;
+  pill.style.transform = `translate(${x}px, ${y}px)`;
+}
+
+function syncNavPill(instant = false) {
+  if (!els.nav) return;
+  let pill = document.getElementById('nav-active-pill');
+  let created = false;
+  if (!pill || pill.parentElement !== els.nav) {
+    pill = h('span', {
+      class: 'nav-active-pill',
+      id: 'nav-active-pill',
+      'aria-hidden': 'true',
+    });
+    els.nav.prepend(pill);
+    created = true;
+  }
+  const activeBtn = els.nav.querySelector('.nav-item.active');
+  if (!activeBtn) {
+    pill.style.opacity = '0';
+    return;
+  }
+  if (created || instant) {
+    pill.classList.add('no-transition');
+    pill.style.opacity = '1';
+    pill.style.height = `${activeBtn.offsetHeight}px`;
+    pill.style.transform = `translateY(${activeBtn.offsetTop}px)`;
+    void pill.offsetWidth;
+    requestAnimationFrame(() => pill.classList.remove('no-transition'));
+    return;
+  }
+  pill.style.opacity = '1';
+  pill.style.height = `${activeBtn.offsetHeight}px`;
+  pill.style.transform = `translateY(${activeBtn.offsetTop}px)`;
 }
 
 function renderSidebarState() {
@@ -261,7 +340,6 @@ function onHashChange() {
   state.route = route.id;
   renderNavActive();
   mountView();
-  window.scrollTo({ top: 0 });
 }
 
 function persistConnection(apiBase, secret, remember) {
@@ -362,17 +440,72 @@ function toggleLanguage() {
   renderLanguageButton();
 }
 
-function setThemeMode(mode) {
+let themeFlipping = false;
+
+function setThemeMode(mode, { animate = true } = {}) {
   if (!['system', 'light', 'dark'].includes(mode)) return;
-  state.themeMode = mode;
-  localStorage.setItem(KEYS.theme, mode);
-  applyTheme();
+  const applyNow = () => {
+    state.themeMode = mode;
+    localStorage.setItem(KEYS.theme, mode);
+    applyTheme();
+  };
+  const nextResolved =
+    mode === 'system' ? (mediaTheme.matches ? 'dark' : 'light') : mode;
+  const curResolved = document.documentElement.dataset.theme;
+  if (themeFlipping && animate) return;
+  if (
+    !animate ||
+    nextResolved === curResolved ||
+    motionReducedQuery.matches ||
+    !els.shell ||
+    typeof els.shell.animate !== 'function'
+  ) {
+    applyNow();
+    return;
+  }
+  if (typeof document.startViewTransition === 'function') {
+    const rect = els.themeBtn?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 36;
+    const y = rect ? rect.top + rect.height / 2 : 36;
+    const radius =
+      Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y),
+      ) + 24;
+    const root = document.documentElement;
+    root.style.setProperty('--reveal-x', `${Math.round(x)}px`);
+    root.style.setProperty('--reveal-y', `${Math.round(y)}px`);
+    root.style.setProperty('--reveal-r', `${Math.round(radius)}px`);
+    root.classList.add('theme-circle-reveal');
+    themeFlipping = true;
+    const cleanup = () => {
+      root.classList.remove('theme-circle-reveal');
+      root.style.removeProperty('--reveal-x');
+      root.style.removeProperty('--reveal-y');
+      root.style.removeProperty('--reveal-r');
+      themeFlipping = false;
+    };
+    try {
+      const vt = document.startViewTransition(() => {
+        applyNow();
+      });
+      vt.finished.then(cleanup, cleanup);
+    } catch {
+      applyNow();
+      cleanup();
+    }
+    return;
+  }
+  applyNow();
+  els.shell.animate(
+    [{ opacity: 0.3 }, { opacity: 1 }],
+    { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+  );
 }
 
 function toggleTheme() {
   const current = document.documentElement.dataset.theme;
-  setThemeMode(current === 'dark' ? 'light' : 'dark');
-  if (state.route === 'tools') mountView();
+  setThemeMode(current === 'dark' ? 'light' : 'dark', { animate: true });
 }
 
 function connectionErrorMessage(error) {
@@ -559,7 +692,39 @@ const ctx = {
   },
 };
 
+let viewMountedOnce = false;
+let pendingMountTimer = null;
+let mountTransitionToken = 0;
+const motionReducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 function mountView() {
+  if (pendingMountTimer) {
+    window.clearTimeout(pendingMountTimer);
+    pendingMountTimer = null;
+  }
+  const animate =
+    viewMountedOnce && !motionReducedQuery.matches;
+  viewMountedOnce = true;
+  if (!animate) {
+    mountTransitionToken += 1;
+    els.view.classList.remove('view-leaving', 'view-enter');
+    performMount(true);
+    window.scrollTo({ top: 0 });
+    return;
+  }
+  const token = ++mountTransitionToken;
+  els.view.classList.remove('view-enter');
+  els.view.classList.add('view-leaving');
+  pendingMountTimer = window.setTimeout(() => {
+    pendingMountTimer = null;
+    if (token !== mountTransitionToken) return;
+    els.view.classList.remove('view-leaving');
+    performMount(true);
+    window.scrollTo({ top: 0 });
+  }, 115);
+}
+
+function performMount(useFallbackAnim) {
   if (state.cleanup) {
     try {
       state.cleanup();
@@ -574,9 +739,10 @@ function mountView() {
   document.title = t(`${route.label} · 控制面板`);
   els.view.replaceChildren();
   els.view.classList.remove('view-enter');
-  // Restart the entry animation on each navigation.
-  void els.view.offsetWidth;
-  els.view.classList.add('view-enter');
+  if (useFallbackAnim) {
+    void els.view.offsetWidth;
+    els.view.classList.add('view-enter');
+  }
 
   if (!state.api) {
     renderDisconnected();

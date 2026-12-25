@@ -23,6 +23,8 @@ import {
 
 const MODE_LABELS = { rule: '规则', global: '全局', direct: '直连' };
 const IP_API_STORAGE_KEY = 'concord.dashboard.ipApi';
+const IP_CACHE_TTL = 5 * 60 * 1000;
+const ipSessionCache = { info: null, exitKey: '', fetchedAt: 0 };
 const IP_LOOKUP_PROVIDERS = [
   {
     id: 'ip.sb',
@@ -209,6 +211,7 @@ export function renderDashboard(container, ctx) {
           <div class="status-info">
             <div class="card-label">
               ${icon('activity', 16)} <span>状态</span>
+              <span class="status-version-tag" id="dash-status-version">—</span>
               <span class="pill-running" id="dash-running">
                 <span class="pill-dot"></span>
                 <span id="dash-running-text">运行中</span>
@@ -225,37 +228,8 @@ export function renderDashboard(container, ctx) {
                 <div class="meta-value" id="dash-mode">—</div>
               </div>
               <div class="meta">
-                <div class="meta-label">核心</div>
-                <div class="meta-value" id="dash-core">—</div>
-              </div>
-              <div class="meta">
                 <div class="meta-label">节点</div>
                 <div class="meta-value" id="dash-nodes">—</div>
-              </div>
-              <div class="status-ip" id="dash-ip-info" title="数据来源：ip.sb">
-                <span class="status-ip-source-row">
-                  <button class="status-ip-label status-ip-source" id="dash-ip-source" type="button" title="切换 IP 查询 API" aria-label="切换 IP 查询 API">
-                    IP · <span id="dash-ip-source-name">ip.sb</span>
-                    ${icon('sliders', 12)}
-                  </button>
-                  <button class="ip-copy-btn ip-refresh-btn" id="dash-ip-refresh" type="button" title="刷新 IP 信息" aria-label="刷新 IP 信息">${icon('refresh', 12)}</button>
-                </span>
-                <span class="status-ip-values">
-                  <span class="status-ip-line">
-                    <span class="status-ip-family">IPv4</span>
-                    <span class="status-ip-value" id="dash-ip">—</span>
-                    <span class="status-ip-dot">·</span>
-                    <span class="status-isp" id="dash-isp">—</span>
-                    <button class="ip-copy-btn" id="dash-ip-copy-v4" type="button" title="复制 IPv4 地址" aria-label="复制 IPv4 地址" hidden>${icon('copy', 12)}</button>
-                  </span>
-                  <span class="status-ip-line">
-                    <span class="status-ip-family">IPv6</span>
-                    <span class="status-ip-value" id="dash-ip-v6">—</span>
-                    <span class="status-ip-dot">·</span>
-                    <span class="status-isp" id="dash-isp-v6">—</span>
-                    <button class="ip-copy-btn" id="dash-ip-copy-v6" type="button" title="复制 IPv6 地址" aria-label="复制 IPv6 地址" hidden>${icon('copy', 12)}</button>
-                  </span>
-                </span>
               </div>
             </div>
           </div>
@@ -325,12 +299,35 @@ export function renderDashboard(container, ctx) {
         <div class="info-sub">Clash API</div>
       </section>
 
-      <section class="card span-3 info-card">
+      <section class="card span-3 info-card ip-info-card">
         <div class="card-header">
-          <div class="card-label">${icon('chip', 16)} 核心</div>
+          <div class="card-label">${icon('globe', 16)} <span>IP 信息</span></div>
+          <div class="ip-card-actions">
+            <button class="status-ip-source" id="dash-ip-source" type="button" title="切换 IP 查询 API" aria-label="切换 IP 查询 API">
+              <span id="dash-ip-source-name">ip.sb</span>
+              ${icon('sliders', 12)}
+            </button>
+            <button class="ip-copy-btn ip-refresh-btn" id="dash-ip-refresh" type="button" title="刷新 IP 信息" aria-label="刷新 IP 信息">${icon('refresh', 13)}</button>
+          </div>
         </div>
-        <div class="info-value" id="dash-version">—</div>
-        <div class="info-sub" id="dash-version-sub">Clash API</div>
+        <div class="status-ip" id="dash-ip-info" title="数据来源：ip.sb">
+          <span class="status-ip-values">
+            <span class="status-ip-line">
+              <span class="status-ip-family">IPv4</span>
+              <span class="status-ip-value" id="dash-ip">—</span>
+              <span class="status-ip-dot">·</span>
+              <span class="status-isp" id="dash-isp">—</span>
+              <button class="ip-copy-btn" id="dash-ip-copy-v4" type="button" title="复制 IPv4 地址" aria-label="复制 IPv4 地址" hidden>${icon('copy', 12)}</button>
+            </span>
+            <span class="status-ip-line">
+              <span class="status-ip-family">IPv6</span>
+              <span class="status-ip-value" id="dash-ip-v6">—</span>
+              <span class="status-ip-dot">·</span>
+              <span class="status-isp" id="dash-isp-v6">—</span>
+              <button class="ip-copy-btn" id="dash-ip-copy-v6" type="button" title="复制 IPv6 地址" aria-label="复制 IPv6 地址" hidden>${icon('copy', 12)}</button>
+            </span>
+          </span>
+        </div>
       </section>
 
       <section class="card span-3 info-card service-card">
@@ -395,7 +392,7 @@ export function renderDashboard(container, ctx) {
     node: container.querySelector('#dash-node'),
     chips: container.querySelector('#dash-chips'),
     mode: container.querySelector('#dash-mode'),
-    core: container.querySelector('#dash-core'),
+    statusVersion: container.querySelector('#dash-status-version'),
     nodes: container.querySelector('#dash-nodes'),
     modeSeg: container.querySelector('#dash-mode-seg'),
     allowToggle: container.querySelector('#dash-allow-toggle'),
@@ -405,8 +402,6 @@ export function renderDashboard(container, ctx) {
     endpoint: container.querySelector('#dash-endpoint'),
     changeEndpoint: container.querySelector('#dash-change-endpoint'),
     copyEndpoint: container.querySelector('#dash-copy-endpoint'),
-    version: container.querySelector('#dash-version'),
-    versionSub: container.querySelector('#dash-version-sub'),
     serviceList: container.querySelector('#dash-service-list'),
     serviceMore: container.querySelector('#dash-service-more'),
     serviceRefresh: container.querySelector('#dash-service-refresh'),
@@ -450,13 +445,13 @@ export function renderDashboard(container, ctx) {
   let previousConnectionSnapshotAt = 0;
   let connectionRates = new Map();
   const serviceBusy = new Set();
-  let ipInfo = null;
+  let ipInfo = ipSessionCache.info;
   let ipRevealed = false;
-  let ipLoading = true;
+  let ipLoading = !ipSessionCache.info;
   let recentGroupSelection = null;
   let ipInfoController = null;
   let ipInfoRequest = 0;
-  let lastExitKey = '';
+  let lastExitKey = ipSessionCache.exitKey;
   let ipRetryTimer = null;
   let ipRetryCount = 0;
   let streamController = new AbortController();
@@ -646,13 +641,15 @@ export function renderDashboard(container, ctx) {
       const id = button.dataset.ipProvider;
       if (!IP_LOOKUP_PROVIDERS.some((provider) => provider.id === id)) return;
       try {
-        localStorage.setItem(IP_API_STORAGE_KEY, id);
-      } catch {
-        // The selected provider still applies to the current page.
-      }
-      modal.close();
-      renderIpSource();
-      ipInfo = null;
+      localStorage.setItem(IP_API_STORAGE_KEY, id);
+    } catch {
+      // The selected provider still applies to the current page.
+    }
+    modal.close();
+    renderIpSource();
+    ipInfo = null;
+    ipSessionCache.info = null;
+    ipSessionCache.fetchedAt = 0;
       ipRevealed = false;
       ipLoading = true;
       renderIpInfo();
@@ -690,12 +687,29 @@ export function renderDashboard(container, ctx) {
     }
   }
 
+  function currentExitKey() {
+    const mode = String(data.configs?.mode || 'rule').toLowerCase();
+    const group = primaryGroup(data.proxies, mode);
+    return `${mode}|${group?.now || ''}`;
+  }
+
   async function loadIpInfo({ force = false } = {}) {
     if (destroyed) return;
     if (ipInfoController && !force) return;
     if (ipInfoController) ipInfoController.abort();
+    if (
+      !force &&
+      ipSessionCache.info &&
+      Date.now() - ipSessionCache.fetchedAt < IP_CACHE_TTL &&
+      ipSessionCache.exitKey === currentExitKey()
+    ) {
+      ipInfo = ipSessionCache.info;
+      lastExitKey = ipSessionCache.exitKey;
+      ipLoading = false;
+      renderIpInfo();
+      return;
+    }
     ipLoading = true;
-    ipInfo = null;
     if (force) {
       ipRetryCount = 0;
       window.clearTimeout(ipRetryTimer);
@@ -737,12 +751,19 @@ export function renderDashboard(container, ctx) {
       if (!destroyed && requestId === ipInfoRequest) {
         ipLoading = false;
         ipRetryCount = 0;
+        ipSessionCache.info = { ...ipInfo };
+        ipSessionCache.exitKey = lastExitKey || currentExitKey();
+        ipSessionCache.fetchedAt = Date.now();
         renderIpInfo();
       }
     } catch {
       if (!destroyed && requestId === ipInfoRequest) {
-        ipInfo = null;
-        ipRevealed = false;
+        if (!ipInfo) ipRevealed = false;
+        else {
+          ipLoading = false;
+          renderIpInfo();
+          return;
+        }
         if (ipRetryCount < 2) {
           ipRetryCount += 1;
           ipLoading = true;
@@ -841,7 +862,6 @@ export function renderDashboard(container, ctx) {
     const exitKey = `${mode}|${nodeName}`;
     if (lastExitKey && exitKey !== lastExitKey) {
       ipLoading = true;
-      ipInfo = null;
       ipRevealed = false;
       renderIpInfo();
       loadIpInfo({ force: true });
@@ -874,9 +894,10 @@ export function renderDashboard(container, ctx) {
     refs.chips.replaceChildren(...badges);
 
     refs.mode.textContent = MODE_LABELS[mode] || mode;
-    refs.core.textContent = data.version?.version
+    refs.statusVersion.textContent = data.version?.version
       ? `v${String(data.version.version).replace(/^v/, '')}`
       : '—';
+    refs.statusVersion.title = `核心 ${refs.statusVersion.textContent}`;
     refs.nodes.textContent = formatNumber(countNodes(data.proxies));
 
     for (const button of refs.modeSeg.querySelectorAll('[data-mode]')) {
@@ -886,11 +907,6 @@ export function renderDashboard(container, ctx) {
     refs.endpoint.textContent = ctx.settings.apiBase
       ? apiDisplay(ctx.settings.apiBase)
       : '—';
-    refs.version.textContent = data.version?.version
-      ? `v${String(data.version.version).replace(/^v/, '')}`
-      : '—';
-    refs.versionSub.textContent = data.version?.meta ? 'Concord 核心' : 'Clash API';
-
     refs.groups.title = groups.length ? `${groups.length} 个代理组` : '';
   }
 
@@ -2164,7 +2180,7 @@ export function renderDashboard(container, ctx) {
   renderIpInfo();
   startStreams();
   loadStatic().then(() => {
-    if (!destroyed) loadIpInfo({ force: true });
+    if (!destroyed) loadIpInfo({ force: false });
   });
 
   return () => {

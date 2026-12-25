@@ -61,6 +61,7 @@ export function renderRules(container, ctx) {
     h('span', { class: 'rule-hits', text: '命中' }),
     h('span', { class: 'rule-toggle-space' }),
   );
+  const listScroll = h('div', { class: 'rules-list-scroll' });
 
   let destroyed = false;
   let loading = false;
@@ -240,8 +241,7 @@ export function renderRules(container, ctx) {
       if (!activeKeys.has(key)) rowCache.delete(key);
     }
 
-    const fragment = document.createDocumentFragment();
-    fragment.append(ruleHead);
+    const rowFragment = document.createDocumentFragment();
     for (const rule of slice) {
       const key = String(rule.index);
       let entry = rowCache.get(key);
@@ -250,12 +250,13 @@ export function renderRules(container, ctx) {
         rowCache.set(key, entry);
       }
       updateRowEntry(entry, rule);
-      fragment.append(entry.el);
+      rowFragment.append(entry.el);
     }
     if (visible.length > slice.length) {
-      fragment.append(moreFooter(visible.length));
+      rowFragment.append(moreFooter(visible.length));
     }
-    refs.list.replaceChildren(fragment);
+    listScroll.replaceChildren(rowFragment);
+    refs.list.replaceChildren(ruleHead, listScroll);
     listMode = 'rows';
     stateVersion = nextVersion;
   }
