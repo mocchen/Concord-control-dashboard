@@ -6405,3 +6405,10 @@ html.theme-circle-reveal::view-transition-new(root) {
   width: 0 !important;
   height: 0 !important;
 }
+/* Prevent sidebar transition animation during initial boot paint */
+.sidebar.no-boot-transition,
+.sidebar.no-boot-transition *,
+.sidebar.no-boot-transition *::before,
+.sidebar.no-boot-transition *::after {
+  transition: none !important;
+}

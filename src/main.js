@@ -101,7 +101,7 @@ function navMarkup(mobile = false) {
 function shellMarkup() {
   return `
     <div class="app-shell" id="app-shell">
-      <aside class="sidebar" id="sidebar" aria-label="侧边栏">
+      <aside class="sidebar${state.sidebarCollapsed ? ' collapsed' : ''}" id="sidebar" aria-label="侧边栏">
         <div class="brand-row">
           <div class="sidebar-brand">
             <span class="brand-mark">${brandMark(36)}</span>
@@ -708,7 +708,7 @@ function mountView() {
   if (!animate) {
     mountTransitionToken += 1;
     els.view.classList.remove('view-leaving', 'view-enter');
-    performMount(true);
+    performMount(false);
     window.scrollTo({ top: 0 });
     return;
   }
@@ -776,7 +776,6 @@ async function boot() {
 
   if (state.apiBase) {
     state.api = new ClashApi({ baseUrl: state.apiBase, secret: state.secret });
-    await checkHealth({ timeout: 8000 });
   } else {
     const candidates = [];
     if (location.protocol === 'http:' || location.protocol === 'https:') {
@@ -802,7 +801,15 @@ async function boot() {
   }
 
   updateApiCard();
-  mountView();
+  const shouldInitialMount = Boolean(state.api);
+  if (shouldInitialMount) {
+    mountView();
+  }
+  if (state.api) {
+    await checkHealth({ timeout: 8000 });
+    updateApiCard();
+  }
+  if (!shouldInitialMount) mountView();
   if (!state.api) {
     renderStatus();
     openConnectionModal({ firstRun: true });
@@ -822,9 +829,15 @@ async function start() {
   }
   app.innerHTML = shellMarkup();
   cacheElements();
+  els.sidebar.classList.add('no-boot-transition');
   renderNav();
   bindEvents();
   renderSidebarState();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      els.sidebar?.classList.remove('no-boot-transition');
+    });
+  });
   applyTheme();
   renderStatus();
   renderLanguageButton();
