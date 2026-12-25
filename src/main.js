@@ -21,7 +21,7 @@ import {
 } from './ui.js?v=20261225-1';
 import { renderDashboard } from './views/dashboard.js?v=20261225-24';
 import { renderProxies } from './views/proxies.js?v=20261225-12';
-import { renderGlobe } from './views/globe.js?v=2026122543';
+import { renderGlobe } from './views/globe.js?v=2026122547';
 import { renderConnections } from './views/connections.js?v=20261225-2';
 import { renderLogs } from './views/logs.js';
 import { renderRules } from './views/rules.js?v=20261225-23';

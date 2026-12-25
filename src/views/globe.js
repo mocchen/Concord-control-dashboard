@@ -965,7 +965,7 @@ export function renderGlobe(container, ctx) {
       lastPointer = p;
       if (viewMode === '3d') {
         flying = false;
-        targetRotY = rotY - dx * 0.0065;
+        targetRotY = rotY + dx * 0.0065;
         rotY = targetRotY;
         targetRotX = Math.max(-1.2, Math.min(1.2, rotX + dy * 0.0055));
         rotX = targetRotX;
