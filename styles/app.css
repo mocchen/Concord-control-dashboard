@@ -7293,3 +7293,229 @@ html { scrollbar-gutter: stable; }
 @media (min-width: 981px) {
   .main { padding-top: 0; }
 }
+
+/* Keep collapsed card padding identical to expanded card so header never steps */
+.proxy-group.collapsed { padding: 14px 16px 16px; }
+
+/* Pure CSS grid-rows accordion for proxy groups (native interruptible 0fr <-> 1fr) */
+.proxy-members-clip {
+  display: grid !important;
+  grid-template-rows: 1fr;
+  overflow: visible !important;
+  contain: none;
+  transition: grid-template-rows 0.34s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+.proxy-group.collapsed .proxy-members-clip {
+  grid-template-rows: 0fr;
+}
+
+.proxy-members-clip-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.proxy-group .proxy-members,
+.proxy-group.collapsed .proxy-members {
+  display: grid;
+}
+
+.group-collapse .icon {
+  transition: transform 0.34s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proxy-members-clip { transition: none !important; }
+}
+
+/* Group popup card modal (replaces inline expansion for smooth mobile UX) */
+.modal-panel.modal-lg {
+  width: 100%;
+  max-width: 740px;
+}
+
+.proxy-group {
+  cursor: pointer;
+}
+
+.proxy-group .group-collapse .icon {
+  transform: none !important;
+}
+
+.gp-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gp-meta {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: 16px;
+}
+
+.gp-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--surface-3);
+  border-radius: 13px;
+}
+
+.gp-meta-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gp-type {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.gp-now {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp-label {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.gp-test-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  color: var(--accent-contrast);
+  background: var(--accent);
+}
+
+.gp-search.search-box {
+  max-width: none;
+  height: 40px;
+}
+
+.gp-count {
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 0 2px;
+}
+
+.gp-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-height: min(50vh, 460px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 2px;
+}
+
+.gp-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+}
+
+.gp-list .proxy-node {
+  padding: 10px 11px;
+}
+
+.gp-empty {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 640px) {
+  .gp-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: min(58vh, 520px);
+  }
+}
+
+@media (max-width: 760px) {
+  .modal-panel.modal-lg {
+    max-height: 84vh;
+    padding: 18px 14px 14px;
+    border-radius: 24px;
+  }
+
+  .modal-panel.modal-lg .modal-head {
+    padding-bottom: 10px;
+  }
+
+  .gp-meta {
+    padding: 9px 10px;
+  }
+
+  .gp-list {
+    max-height: 48vh;
+  }
+}
+
+/* Compact single-line node cards inside group popup */
+.gp-list .proxy-node {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 9px 11px;
+}
+
+.gp-list .proxy-node .node-badge,
+.gp-list .proxy-node > .group-avatar {
+  flex: none;
+  grid-area: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.gp-list .node-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gp-list .node-name {
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.gp-list .node-type {
+  font-size: 10px;
+}
+
+.gp-list .node-trailing {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  grid-area: auto;
+}
+
+.gp-list .proxy-node.selected {
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+/* Inline groups stay compact headers; nodes open in popup card */
+.proxy-group.collapsed .proxy-members-clip { display: none !important; }

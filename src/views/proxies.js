@@ -2,7 +2,7 @@ import { icon } from '../icons.js';
 import { readCache, fetchShared } from '../page-cache.js';
 import { groupIconElement } from '../group-icon.js';
 import { flagIconElement } from '../flag-icon.js';
-import { emptyState, h, setButtonBusy, toast } from '../ui.js?v=20261225-1';
+import { emptyState, h, openModal, setButtonBusy, toast } from '../ui.js?v=20261225-1';
 import {
   DEFAULT_TEST_URL,
   delayLabel,
@@ -41,7 +41,7 @@ function hasDelay(delays, name) {
 let cachedProxiesSnapshot = null;
 let cachedProxiesMode = 'rule';
 const sharedProxiesDelays = {};
-const rememberedExpanded = new Set();
+let activeGroupPopup = null;
 
 export function renderProxies(container, ctx) {
   const focusGroup = new URLSearchParams(
@@ -56,7 +56,6 @@ export function renderProxies(container, ctx) {
       </label>
       <button class="btn ghost" id="proxy-refresh" type="button">${icon('refresh', 16)}<span>刷新</span></button>
       <button class="btn ghost" id="test-all" type="button">${icon('activity', 16)}<span>全部测速</span></button>
-      <button class="btn ghost" id="toggle-groups" type="button">${icon('chevronDown', 16)}<span>全部展开</span></button>
     </div>
     <div class="proxy-summary" id="proxy-summary">正在加载代理…</div>
     <div class="proxy-groups" id="proxy-groups">
@@ -67,7 +66,6 @@ export function renderProxies(container, ctx) {
     search: container.querySelector('#proxy-search'),
     refresh: container.querySelector('#proxy-refresh'),
     testAll: container.querySelector('#test-all'),
-    toggleAll: container.querySelector('#toggle-groups'),
     summary: container.querySelector('#proxy-summary'),
     groups: container.querySelector('#proxy-groups'),
   };
@@ -83,7 +81,6 @@ export function renderProxies(container, ctx) {
   let focusApplied = false;
   const delays = sharedProxiesDelays;
   const testing = new Set();
-  const expanded = new Set(rememberedExpanded);
   const selecting = new Set();
   const unfixing = new Set();
   const twoColumnQuery = window.matchMedia('(min-width: 760px)');
@@ -110,154 +107,193 @@ export function renderProxies(container, ctx) {
     return ctx.testUrl || group?.testUrl || DEFAULT_TEST_URL;
   }
 
-  function toggleGroup(name) {
-    const nextExpanded = !expanded.has(name);
-    if (nextExpanded) {
-      expanded.add(name);
-      rememberedExpanded.add(name);
-    } else {
-      expanded.delete(name);
-      rememberedExpanded.delete(name);
-    }
-    const entry = cardPool.get(name);
-    if (entry && entry.el.isConnected) {
-      animateCardToggle(entry, nextExpanded);
-    }
-    syncToggleAllButton();
-  }
-
   const cardPool = new Map();
   const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  function setCollapseButtonState(entry, isCollapsed) {
+  function setCollapseButtonState(entry) {
     const btn = entry.el.querySelector('.group-collapse');
     if (!btn) return;
-    btn.title = isCollapsed ? '展开代理组' : '收起代理组';
-    btn.setAttribute('aria-label', isCollapsed ? '展开代理组' : '收起代理组');
-    btn.setAttribute('aria-expanded', String(!isCollapsed));
+    btn.title = '查看节点';
+    btn.setAttribute('aria-label', `查看 ${entry.el.dataset.groupName || ''} 节点`);
   }
 
   function applyCollapsedInstant(entry, isCollapsed) {
-    setCollapseButtonState(entry, isCollapsed);
-    if (entry.anim || entry.animInner) {
-      if (entry.isCollapsed === isCollapsed) return; // Let in-flight animation finish untouched
-      entry.animToken += 1;
-      entry.anim?.cancel();
-      entry.animInner?.cancel();
-      entry.anim = null;
-      entry.animInner = null;
-    }
-    if (entry.isCollapsed === isCollapsed && entry.bodyClip.hidden === isCollapsed) return;
+    setCollapseButtonState(entry);
     entry.isCollapsed = isCollapsed;
     entry.el.classList.toggle('collapsed', isCollapsed);
     entry.bodyClip.hidden = isCollapsed;
     entry.bodyClip.style.height = '';
-    entry.bodyInner.style.opacity = '';
-    entry.el.style.contentVisibility = '';
   }
 
   function ensureBodyFilled(entry) {
     if (!entry.group || !Array.isArray(entry.members)) return;
-    const signature = entry.members.join('');
+    const signature = entry.members.join('\u0001');
     if (entry.memberSignature === signature && entry.bodyInner.childElementCount > 0) return;
     fillBodyInner(entry, entry.group, entry.members);
   }
 
-  function animateCardToggle(entry, toExpanded, delayMs = 0) {
-    const isCollapsed = !toExpanded;
-    setCollapseButtonState(entry, isCollapsed);
-    const clip = entry.bodyClip;
-    const inner = entry.bodyInner;
-    const card = entry.el;
-    if (reduceMotionQuery.matches || typeof clip.animate !== 'function') {
-      applyCollapsedInstant(entry, isCollapsed);
-      return;
-    }
-    // Measure visual state BEFORE cancelling running animations so rapid toggles never snap.
-    const fromH = clip.hidden ? 0 : clip.getBoundingClientRect().height;
-    const fromOpacity = clip.hidden ? 0 : Number(getComputedStyle(inner).opacity) || (toExpanded ? 0 : 1);
-    entry.animToken += 1;
-    if (entry.anim) {
-      entry.anim.cancel();
-      entry.anim = null;
-    }
-    if (entry.animInner) {
-      entry.animInner.cancel();
-      entry.animInner = null;
-    }
-
-    entry.isCollapsed = isCollapsed;
-    card.style.contentVisibility = 'visible';
-    card.classList.toggle('collapsed', isCollapsed);
+  // Pure CSS grid-template-rows (0fr <-> 1fr) accordion: native interruptible transition, zero JS layout work.
+  function animateCardToggle(entry, toExpanded) {
     if (toExpanded) ensureBodyFilled(entry);
-    clip.hidden = false;
-    clip.style.height = '';
-    inner.style.opacity = '';
-    const toH = toExpanded ? inner.offsetHeight : 0;
-    const startH = Math.max(0, Math.round(fromH));
-    if (Math.abs(startH - toH) < 1) {
-      card.style.contentVisibility = '';
-      clip.hidden = isCollapsed;
-      return;
-    }
-    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
-    const anim = clip.animate(
-      [{ height: `${startH}px` }, { height: `${Math.max(0, toH)}px` }],
-      {
-        duration: toExpanded ? 440 : 350,
-        delay: delayMs,
-        easing,
-        fill: 'backwards',
-      },
-    );
-    const innerAnim = inner.animate(
-      [{ opacity: fromOpacity }, { opacity: toExpanded ? 1 : 0 }],
-      {
-        duration: toExpanded ? 380 : 240,
-        delay: delayMs,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        fill: 'backwards',
-      },
-    );
-    entry.anim = anim;
-    entry.animInner = innerAnim;
-    const token = entry.animToken;
-    anim.finished
-      .then(() => {
-        if (entry.animToken !== token || destroyed) return;
-        entry.anim = null;
-        entry.animInner = null;
-        clip.style.height = '';
-        inner.style.opacity = '';
-        card.style.contentVisibility = '';
-        clip.hidden = isCollapsed;
-      })
-      .catch(() => {});
+    entry.isCollapsed = !toExpanded;
+    entry.el.classList.toggle('collapsed', !toExpanded);
+    entry.bodyClip.hidden = false;
+    setCollapseButtonState(entry, !toExpanded);
   }
 
-  // Pre-build collapsed bodies in small time-budgeted slices so expanding never blocks on DOM creation.
-  let prewarmFrame = 0;
-  function schedulePreWarm() {
-    if (prewarmFrame || destroyed) return;
-    const step = () => {
-      prewarmFrame = 0;
-      if (destroyed) return;
-      const started = performance.now();
-      for (const entry of cardPool.values()) {
-        if (performance.now() - started > 5) break;
-        if (!entry.el.isConnected || !entry.isCollapsed || entry.anim) continue;
-        ensureBodyFilled(entry);
-        if (entry.bodyInner.childElementCount > 0) syncMemberSelection(entry, entry.group);
+  function openGroupPopup(groupName) {
+    const group = proxies[groupName];
+    if (!group || !Array.isArray(group.all)) return;
+    if (activeGroupPopup?.groupName === groupName) return;
+    activeGroupPopup?.close();
+
+    const nowValue = h('span', { text: displayNameFor(group.now || '—'), title: group.now || '' });
+    const testBtn = h('button', {
+      class: 'chip-btn gp-test-btn',
+      type: 'button',
+      html: `${icon('activity', 15)}<span>测速</span>`,
+    });
+    testBtn.addEventListener('click', () => testGroup(group.name));
+
+    const metaRow = h(
+      'div',
+      { class: 'gp-meta' },
+      h('span', { class: 'gp-icon', html: '' }),
+      h(
+        'div',
+        { class: 'gp-meta-text' },
+        h('div', { class: 'gp-type', text: groupTypeLabel(group.type) + (group.fixed ? ' · 已固定' : '') }),
+        h('div', { class: 'gp-now' }, h('span', { class: 'gp-label', text: '当前：' }), nowValue),
+      ),
+      testBtn,
+    );
+    const iconSlot = metaRow.querySelector('.gp-icon');
+    iconSlot.append(groupIconElement(group, { size: 24 }));
+
+    const searchInput = h('input', {
+      type: 'search',
+      placeholder: '搜索组内节点名称或类型',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      readonly: 'readonly',
+    });
+    // Prevent mobile keyboard auto-popup on modal open; allow keyboard once user taps input.
+    searchInput.addEventListener('pointerdown', () => searchInput.removeAttribute('readonly'));
+    searchInput.addEventListener('keydown', () => searchInput.removeAttribute('readonly'));
+    const searchBox = h('label', { class: 'search-box gp-search' }, h('span', { html: icon('search', 17) }), searchInput);
+
+    const listEl = h('div', { class: 'gp-list' });
+    const countLabel = h('div', { class: 'gp-count' });
+    const root = h('div', { class: 'gp-root' }, metaRow, searchBox, countLabel, listEl);
+
+    let popupQuery = '';
+    let searchTimerId = 0;
+
+    function syncSelection() {
+      const selectable = groupIsSelectable(group);
+      nowValue.textContent = group.now ? displayNameFor(group.now) : '—';
+      nowValue.title = group.now || '';
+      for (const row of listEl.querySelectorAll('.proxy-node')) {
+        const name = row.dataset.node;
+        const selected = group.now === name;
+        row.classList.toggle('selected', selected);
+        row.classList.toggle('is-selecting', selecting.has(`${group.name}:${name}`));
+        row.classList.toggle('selectable', selectable);
+        row.setAttribute('role', selectable ? 'button' : 'listitem');
+        const trailing = row.querySelector('.node-trailing');
+        const check = trailing?.querySelector('.node-check');
+        if (trailing && selected && !check) {
+          trailing.prepend(h('span', { class: 'node-check', html: icon('check', 15) }));
+        } else if (!selected && check) {
+          check.remove();
+        }
       }
-      const remaining = [...cardPool.values()].some(
-        (e) =>
-          e.el.isConnected &&
-          e.isCollapsed &&
-          e.memberSignature !== (e.members || []).join(''),
-      );
-      if (remaining) prewarmFrame = requestAnimationFrame(step);
+    }
+
+    function syncDelays() {
+      for (const btn of listEl.querySelectorAll('[data-test-node]')) {
+        syncLatencyButton(btn, btn.dataset.testNode);
+      }
+    }
+
+    function syncTestButton() {
+      const busy = testing.has(`group:${group.name}`);
+      const busyNow = testBtn.dataset.busy === '1';
+      if (busyNow === busy) return;
+      testBtn.dataset.busy = busy ? '1' : '0';
+      testBtn.classList.toggle('active', false);
+      testBtn.innerHTML = busy
+        ? '<span class="mini-spinner"></span><span>测速中…</span>'
+        : `${icon('activity', 15)}<span>测速</span>`;
+    }
+
+    function renderMembers() {
+      const q = popupQuery.trim().toLowerCase();
+      const all = Array.isArray(group.all) ? group.all : [];
+      const visible = all.filter((name) => {
+        if (!q) return true;
+        const type = String(proxies[name]?.type || '').toLowerCase();
+        return String(name).toLowerCase().includes(q) || type.includes(q);
+      });
+      countLabel.textContent = `共 ${all.length} 个节点${q ? ` · 匹配 ${visible.length} 个` : ''} · 点击节点卡片切换`;
+      if (visible.length === 0) {
+        listEl.replaceChildren(h('div', { class: 'geo-empty gp-empty', text: '没有匹配的节点' }));
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (const name of visible) frag.append(proxyNode(group, name));
+      listEl.replaceChildren(frag);
+      syncSelection();
+      syncDelays();
+    }
+
+    searchInput.addEventListener('input', () => {
+      window.clearTimeout(searchTimerId);
+      searchTimerId = window.setTimeout(() => {
+        popupQuery = searchInput.value;
+        renderMembers();
+      }, 80);
+    });
+
+    listEl.addEventListener('click', (event) => {
+      const testNodeBtn = event.target.closest('[data-test-node]');
+      if (testNodeBtn) {
+        event.stopPropagation();
+        testNode(group.name, testNodeBtn.dataset.testNode);
+        return;
+      }
+      const row = event.target.closest('.proxy-node');
+      if (row) matchNode(group.name, row.dataset.node);
+    });
+
+    listEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const row = event.target.closest('.proxy-node');
+      if (row && event.target === row) {
+        event.preventDefault();
+        matchNode(group.name, row.dataset.node);
+      }
+    });
+
+    renderMembers();
+    const modal = openModal({
+      title: group.name,
+      size: 'lg',
+      content: root,
+      onClose: () => {
+        window.clearTimeout(searchTimerId);
+        if (activeGroupPopup === popupObj) activeGroupPopup = null;
+      },
+    });
+    const popupObj = {
+      groupName,
+      close: modal.close,
+      syncSelection,
+      syncDelays,
+      syncTestButton,
     };
-    prewarmFrame = requestAnimationFrame(step);
+    activeGroupPopup = popupObj;
+    modal.element.classList.add('group-popup-modal');
   }
 
   function delayOf(name, proxy) {
@@ -324,6 +360,7 @@ export function renderProxies(container, ctx) {
         syncLatencyButton(button, button.dataset.testNode);
       }
     }
+    activeGroupPopup?.syncDelays();
   }
 
   function updateGroupTestButtons(groupNames) {
@@ -340,6 +377,7 @@ export function renderProxies(container, ctx) {
         ? '<span class="mini-spinner"></span>'
         : icon('activity', 16);
     }
+    activeGroupPopup?.syncTestButton();
   }
 
   function proxyNode(group, memberName) {
@@ -438,10 +476,9 @@ export function renderProxies(container, ctx) {
           class: 'icon-btn subtle compact group-collapse',
           type: 'button',
           dataset: { collapse: group.name },
-          title: isCollapsed ? '展开代理组' : '收起代理组',
-          'aria-label': isCollapsed ? '展开代理组' : '收起代理组',
-          'aria-expanded': String(!isCollapsed),
-          html: icon('chevronDown', 17),
+          title: '查看节点',
+          'aria-label': `查看 ${group.name} 节点`,
+          html: icon('chevronRight', 17),
         }),
       ),
     );
@@ -453,7 +490,8 @@ export function renderProxies(container, ctx) {
     if (!entry) {
       const el = h('section', { class: 'card proxy-group' });
       const bodyInner = h('div', { class: 'proxy-members' });
-      const bodyClip = h('div', { class: 'proxy-members-clip' }, bodyInner);
+      const bodyInnerWrap = h('div', { class: 'proxy-members-clip-inner' }, bodyInner);
+      const bodyClip = h('div', { class: 'proxy-members-clip' }, bodyInnerWrap);
       el.append(h('div', { class: 'proxy-group-head' }), bodyClip);
       entry = {
         el,
@@ -504,17 +542,15 @@ export function renderProxies(container, ctx) {
     }
   }
 
-  function syncToggleAllButton() {
-    const groups = currentGroups();
-    const anyExpanded = groups.some((group) => expanded.has(group.name));
-    refs.toggleAll.innerHTML = `${icon(anyExpanded ? 'chevronUp' : 'chevronDown', 16)}<span>${anyExpanded ? '全部收起' : '全部展开'}</span>`;
-  }
+  function syncToggleAllButton() {}
 
   function render() {
     const groups = currentGroups();
-    if (focusGroup && !focusApplied) {
-      expanded.add(focusGroup);
-      rememberedExpanded.add(focusGroup);
+    if (focusGroup && !focusApplied && proxies[focusGroup]) {
+      focusApplied = true;
+      window.setTimeout(() => {
+        if (!destroyed) openGroupPopup(focusGroup);
+      }, 80);
     }
     const totalNodes = Object.values(proxies).filter(
       (proxy) => !Array.isArray(proxy?.all),
@@ -536,7 +572,7 @@ export function renderProxies(container, ctx) {
       visibleGroups += 1;
       visibleGroupNames.add(group.name);
       for (const name of members) visibleNodeNames.add(name);
-      const isCollapsed = !expanded.has(group.name);
+      const isCollapsed = true;
       const entry = getOrCreateCardEntry(group, members, isCollapsed);
       entry.group = group;
       entry.members = members;
@@ -548,17 +584,7 @@ export function renderProxies(container, ctx) {
         else entry.el.prepend(head);
         entry.headSignature = headSig;
       }
-      if (isCollapsed) {
-        // Lazy build: collapsed bodies stay empty until expanded or pre-warmed in background.
-        if (entry.memberSignature === members.join('') && entry.bodyInner.childElementCount > 0) {
-          syncMemberSelection(entry, group);
-        }
-        applyCollapsedInstant(entry, true);
-      } else {
-        ensureBodyFilled(entry);
-        syncMemberSelection(entry, group);
-        applyCollapsedInstant(entry, false);
-      }
+      applyCollapsedInstant(entry, true);
       cards.push(entry.el);
     }
 
@@ -589,17 +615,8 @@ export function renderProxies(container, ctx) {
       refs.groups.replaceChildren(...columns);
       refs.groups.dataset.layoutKey = layoutKey;
     }
-    schedulePreWarm();
 
-    if (focusGroup && !focusApplied) {
-      focusApplied = true;
-      const target = [...refs.groups.querySelectorAll('[data-group-name]')].find(
-        (element) => element.dataset.groupName === focusGroup,
-      );
-      if (target) {
-        requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-      }
-    }
+
   }
 
   async function loadProxies({ quiet = false } = {}) {
@@ -655,6 +672,7 @@ export function renderProxies(container, ctx) {
     const key = `${groupName}:${nodeName}`;
     if (selecting.has(key)) return;
     selecting.add(key);
+    activeGroupPopup?.syncSelection();
     for (const entry of cardPool.values()) {
       for (const row of entry.bodyInner.querySelectorAll('.proxy-node')) {
         if (row.dataset.group === groupName && row.dataset.node === nodeName) {
@@ -676,6 +694,7 @@ export function renderProxies(container, ctx) {
           nowSpan.replaceChildren(...[flag, h('span', { text: label })].filter(Boolean));
         }
       }
+      activeGroupPopup?.syncSelection();
     } catch (error) {
       toast(error?.message || `无法选择 ${nodeName}。`, 'error');
     } finally {
@@ -689,6 +708,7 @@ export function renderProxies(container, ctx) {
             }
           }
         }
+        activeGroupPopup?.syncSelection();
       }
     }
   }
@@ -855,29 +875,7 @@ export function renderProxies(container, ctx) {
   });
   refs.refresh.addEventListener('click', () => loadProxies());
   refs.testAll.addEventListener('click', () => testAll());
-  refs.toggleAll.addEventListener('click', () => {
-    const groups = currentGroups();
-    const anyExpanded = groups.some((group) => expanded.has(group.name));
-    const nextExpanded = !anyExpanded;
-    if (anyExpanded) {
-      expanded.clear();
-      rememberedExpanded.clear();
-    } else {
-      for (const group of groups) {
-        expanded.add(group.name);
-        rememberedExpanded.add(group.name);
-      }
-    }
-    syncToggleAllButton();
-    let delay = 0;
-    for (const group of groups) {
-      const entry = cardPool.get(group.name);
-      if (entry && entry.el.isConnected && entry.isCollapsed !== !nextExpanded) {
-        animateCardToggle(entry, nextExpanded, delay);
-        delay += 24;
-      }
-    }
-  });
+
 
   refs.groups.addEventListener('click', (event) => {
     const testNodeButton = event.target.closest('[data-test-node]');
@@ -901,17 +899,14 @@ export function renderProxies(container, ctx) {
     const collapseButton = event.target.closest('[data-collapse]');
     if (collapseButton) {
       event.stopPropagation();
-      toggleGroup(collapseButton.dataset.collapse);
+      openGroupPopup(collapseButton.dataset.collapse);
       return;
     }
     const groupHead = event.target.closest('.proxy-group-head');
     if (groupHead) {
       const card = groupHead.closest('.proxy-group');
-      if (card?.dataset.groupName) toggleGroup(card.dataset.groupName);
-      return;
+      if (card?.dataset.groupName) openGroupPopup(card.dataset.groupName);
     }
-    const node = event.target.closest('.proxy-node');
-    if (node) matchNode(node.dataset.group, node.dataset.node);
   });
 
   refs.groups.addEventListener('keydown', (event) => {
@@ -931,14 +926,8 @@ export function renderProxies(container, ctx) {
 
   return () => {
     destroyed = true;
-    if (prewarmFrame) cancelAnimationFrame(prewarmFrame);
-    prewarmFrame = 0;
-    for (const entry of cardPool.values()) {
-      entry.anim?.cancel();
-      entry.animInner?.cancel();
-      entry.anim = null;
-      entry.animInner = null;
-    }
+    activeGroupPopup?.close();
+    activeGroupPopup = null;
     window.clearTimeout(searchTimer);
     twoColumnQuery.removeEventListener('change', onColumnChange);
     threeColumnQuery.removeEventListener('change', onColumnChange);

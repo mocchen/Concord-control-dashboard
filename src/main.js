@@ -20,7 +20,7 @@ import {
   toast,
 } from './ui.js?v=20261225-1';
 import { renderDashboard } from './views/dashboard.js?v=2026122574';
-import { renderProxies } from './views/proxies.js?v=2026122579';
+import { renderProxies } from './views/proxies.js?v=2026122598';
 import { renderGlobe, primeGlobeCache } from './views/globe.js?v=2026122587';
 import { renderConnections, primeConnectionsCache } from './views/connections.js?v=2026122573';
 import { renderLogs } from './views/logs.js?v=2026122569';
