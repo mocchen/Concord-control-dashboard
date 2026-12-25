@@ -2,6 +2,7 @@ import { icon } from '../icons.js';
 import { decodeLandPoints } from '../world-data.js';
 import { countryCodeForNode, flagEmojiForCode, geoForCountry } from '../country-geo.js';
 import { h, openModal, toast } from '../ui.js?v=20261225-1';
+import { t, tf, getLanguage } from '../i18n.js?v=2026122549';
 import { DEFAULT_TEST_URL, delayLabel, delayTone, lastDelay } from '../utils.js';
 
 const BUILTIN_NODES = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE', 'GLOBAL']);
@@ -205,6 +206,12 @@ export function renderGlobe(container, ctx) {
 
   const ctx2d = refs.canvas.getContext('2d');
 
+  function countryLabelOf(node) {
+    const geo = geoForCountry(node.code);
+    if (getLanguage() === 'en') return geo?.[3] || node.countryZh;
+    return geo?.[2] || node.countryZh;
+  }
+
   function isDark() {
     return document.documentElement.dataset.theme === 'dark';
   }
@@ -335,12 +342,12 @@ export function renderGlobe(container, ctx) {
     const activeNodes = nodes.filter((n) => n.activeCount > 0).length;
     refs.stats.innerHTML = '';
     const chips = [
-      `${nodes.length} 个节点`,
-      `覆盖 ${countries} 个地区`,
-      `${known} 个可定位`,
-      `活跃 ${activeNodes} 个`,
+      tf('{n} 个节点', { n: nodes.length }),
+      tf('覆盖 {n} 个地区', { n: countries }),
+      tf('{n} 个可定位', { n: known }),
+      tf('活跃 {n} 个', { n: activeNodes }),
     ];
-    if (testingAll) chips.push(`测速中 ${testDone}/${testTotal}`);
+    if (testingAll) chips.push(tf('测速中 {done}/{total}', { done: testDone, total: testTotal }));
     for (const t of chips) refs.stats.append(h('span', { class: 'stat-chip', text: t }));
   }
 
@@ -364,7 +371,11 @@ export function renderGlobe(container, ctx) {
       return btn;
     };
     refs.regions.append(mk('', '全部'));
-    for (const item of top) refs.regions.append(mk(item.code, `${item.zh.replace(/^中国/, '')} ${item.count}`));
+    for (const item of top) {
+      const zh = item.zh.replace(/^中国/, '');
+      const label = getLanguage() === 'en' ? (geoForCountry(item.code)?.[3] || zh) : zh;
+      refs.regions.append(mk(item.code, `${label} ${item.count}`));
+    }
   }
 
   function flyToCountry(code) {
@@ -423,7 +434,7 @@ export function renderGlobe(container, ctx) {
         const delayEl = h('span', { class: 'gd-delay', text: '—' });
         const info = h('span', { class: 'gn-info' },
           h('span', { class: 'gn-name', text: n.name, title: n.name }),
-          h('span', { class: 'gn-sub', text: `${n.countryZh} · ${n.type}` }),
+          h('span', { class: 'gn-sub', text: `${countryLabelOf(n)} · ${n.type}` }),
         );
         const activeEl = h('span', { class: 'gn-active', hidden: true });
         const btn = h('button', { type: 'button', class: 'gn-item' }, flagBadge(n.code), info, h('span', { class: 'gn-right' }, delayEl, activeEl));
@@ -444,7 +455,7 @@ export function renderGlobe(container, ctx) {
       entry.delayEl.className = `gd-delay${n.delay != null ? ' ' + tone : ''}`;
       entry.delayEl.textContent = delayLabel(n.delay);
       entry.activeEl.hidden = !(n.activeCount > 0);
-      entry.activeEl.textContent = n.activeCount > 0 ? `${n.activeCount} 连接` : '';
+      entry.activeEl.textContent = n.activeCount > 0 ? tf('{n} 连接', { n: n.activeCount }) : '';
       entry.btn.classList.toggle('is-hovered', hoveredNode === n);
       frag.append(entry.btn);
     }
@@ -474,16 +485,16 @@ export function renderGlobe(container, ctx) {
     renderSpark(history);
 
     body.append(
-      h('div', { class: 'nd-head' }, flagBadge(node.code), h('div', { class: 'nd-head-text' }, h('div', { class: 'nd-name', text: node.name }), h('div', { class: 'nd-sub', text: `${node.countryZh} · ${node.type}` })), delayVal),
+      h('div', { class: 'nd-head' }, flagBadge(node.code), h('div', { class: 'nd-head-text' }, h('div', { class: 'nd-name', text: node.name }), h('div', { class: 'nd-sub', text: `${countryLabelOf(node)} · ${node.type}` })), delayVal),
       h('div', { class: 'nd-meta' },
-        h('span', { text: `关联策略组：${node.groups.length ? node.groups.join('、') : '未被当前策略组直接选中'}` }),
-        h('span', { text: `当前活跃连接：${node.activeCount}` }),
+        h('span', { text: tf('关联策略组：{groups}', { groups: node.groups.length ? node.groups.join('、') : t('未被策略组选中') }) }),
+        h('span', { text: tf('当前活跃连接：{n}', { n: node.activeCount }) }),
       ),
-      h('div', { class: 'nd-label', text: '最近延迟走势' }),
+      h('div', { class: 'nd-label', text: t('最近延迟走势') }),
       sparkBox,
     );
 
-    const testBtn = h('button', { class: 'btn primary', type: 'button', html: `${icon('bolt', 15)}<span>测试延迟</span>` });
+    const testBtn = h('button', { class: 'btn primary', type: 'button', html: `${icon('bolt', 15)}<span>${t('测试延迟')}</span>` });
     const closeBtn = h('button', { class: 'btn ghost', type: 'button', text: '关闭' });
     testBtn.addEventListener('click', async () => {
       testBtn.disabled = true;
@@ -502,11 +513,11 @@ export function renderGlobe(container, ctx) {
         toast(e?.message || '测速失败', 'error');
       } finally {
         testBtn.disabled = false;
-        testBtn.innerHTML = `${icon('bolt', 15)}<span>测试延迟</span>`;
+        testBtn.innerHTML = `${icon('bolt', 15)}<span>${t('测试延迟')}</span>`;
       }
     });
     const modal = openModal({
-      title: '节点详情',
+      title: t('节点详情'),
       content: body,
       size: 'sm',
       actions: [closeBtn, testBtn],
@@ -522,7 +533,7 @@ export function renderGlobe(container, ctx) {
     refs.tooltip.hidden = false;
     refs.tooltip.replaceChildren(
       h('div', { class: 'gt-title' }, h('span', { text: node.flag }), h('span', { text: node.name })),
-      h('div', { class: 'gt-sub', text: `${node.countryZh} · ${node.type}` }),
+      h('div', { class: 'gt-sub', text: `${countryLabelOf(node)} · ${node.type}` }),
       h('div', { class: 'gt-row' },
         h('span', { class: `gd-delay ${delayTone(node.delay)}`, text: delayLabel(node.delay) }),
         node.groups.length ? h('span', { class: 'gt-tag', text: '当前出口' }) : null,
@@ -1100,7 +1111,7 @@ export function renderGlobe(container, ctx) {
         testDone += 1;
         if (!destroyed && testDone % 3 === 0) {
           renderList();
-          refs.testAllBtn.innerHTML = `<span class="mini-spinner"></span><span>测速中 ${testDone}/${testTotal}</span>`;
+          refs.testAllBtn.innerHTML = `<span class="mini-spinner"></span><span>${tf('测速中 {done}/{total}', { done: testDone, total: testTotal })}</span>`;
         }
       }
     };
@@ -1154,12 +1165,28 @@ export function renderGlobe(container, ctx) {
         const entry = listRowPool.get(n.name);
         if (!entry || !entry.btn.isConnected) continue;
         entry.activeEl.hidden = !(n.activeCount > 0);
-        entry.activeEl.textContent = n.activeCount > 0 ? `${n.activeCount} 连接` : '';
+        entry.activeEl.textContent = n.activeCount > 0 ? tf('{n} 连接', { n: n.activeCount }) : '';
       }
     } catch {
       // Ignore transient connection snapshot failures
     }
   }
+
+  function onLangChange() {
+    if (destroyed) return;
+    renderStats();
+    renderRegions();
+    renderList();
+    refs.rotateBtn.innerHTML = `${icon('activity', 15)}<span>${t('自动旋转')}</span>`;
+    refs.resetBtn.innerHTML = `${icon('refresh', 15)}<span>${t('重置视角')}</span>`;
+    if (!testingAll) refs.testAllBtn.innerHTML = `${icon('bolt', 15)}<span>${t('全部测速')}</span>`;
+    refs.rotateBtn.classList.toggle('active', autoRotate);
+    refs.modeBtns.forEach((b) => { b.textContent = t(b.dataset.globeMode === '3d' ? '3D 地球' : '2D 地图'); });
+    refs.hint.textContent = t(viewMode === '3d' ? '拖拽旋转 · 滚轮缩放 · 点击光点查看节点' : '拖拽平移 · 滚轮缩放 · 点击光点查看节点');
+    refs.search.setAttribute('placeholder', t('搜索节点或国家/地区'));
+    showTooltip(null);
+  }
+  window.addEventListener('concord:languagechange', onLangChange);
 
   loadData().then(() => pollConnections());
   const connTimer = window.setInterval(pollConnections, 4500);
@@ -1171,5 +1198,6 @@ export function renderGlobe(container, ctx) {
     window.clearInterval(connTimer);
     window.clearTimeout(searchTimer);
     resizeObs.disconnect();
+    window.removeEventListener('concord:languagechange', onLangChange);
   };
 }

@@ -6,7 +6,7 @@ import {
   setLanguage,
   t,
   translateTree,
-} from './i18n.js?v=20261225-40';
+} from './i18n.js?v=2026122549';
 import {
   apiDisplay,
   isAbortError,
@@ -19,9 +19,9 @@ import {
   setButtonBusy,
   toast,
 } from './ui.js?v=20261225-1';
-import { renderDashboard } from './views/dashboard.js?v=20261225-24';
+import { renderDashboard } from './views/dashboard.js?v=2026122549';
 import { renderProxies } from './views/proxies.js?v=20261225-12';
-import { renderGlobe } from './views/globe.js?v=2026122547';
+import { renderGlobe } from './views/globe.js?v=2026122549';
 import { renderConnections } from './views/connections.js?v=20261225-2';
 import { renderLogs } from './views/logs.js';
 import { renderRules } from './views/rules.js?v=20261225-23';
@@ -209,7 +209,6 @@ function renderNavActive() {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  if (els.view?.parentElement) els.view.parentElement.dataset.route = state.route;
   syncNavPill();
   syncMobilePill();
 }
@@ -700,30 +699,9 @@ let mountTransitionToken = 0;
 const motionReducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function mountView() {
-  if (pendingMountTimer) {
-    window.clearTimeout(pendingMountTimer);
-    pendingMountTimer = null;
-  }
-  const animate =
-    viewMountedOnce && !motionReducedQuery.matches;
+  const animate = viewMountedOnce && !motionReducedQuery.matches;
   viewMountedOnce = true;
-  if (!animate) {
-    mountTransitionToken += 1;
-    els.view.classList.remove('view-leaving', 'view-enter');
-    performMount(false);
-    window.scrollTo({ top: 0 });
-    return;
-  }
-  const token = ++mountTransitionToken;
-  els.view.classList.remove('view-enter');
-  els.view.classList.add('view-leaving');
-  pendingMountTimer = window.setTimeout(() => {
-    pendingMountTimer = null;
-    if (token !== mountTransitionToken) return;
-    els.view.classList.remove('view-leaving');
-    performMount(true);
-    window.scrollTo({ top: 0 });
-  }, 115);
+  performMount(animate);
 }
 
 function performMount(useFallbackAnim) {
@@ -737,10 +715,12 @@ function performMount(useFallbackAnim) {
   }
   const route = routeById(state.route);
   renderNavActive();
+  if (els.view?.parentElement) els.view.parentElement.dataset.route = state.route;
   els.pageTitle.textContent = route.label;
   document.title = t(`${route.label} · 控制面板`);
   els.view.replaceChildren();
-  els.view.classList.remove('view-enter');
+  window.scrollTo({ top: 0, left: 0 });
+  els.view.classList.remove('view-enter', 'view-leaving');
   if (useFallbackAnim) {
     void els.view.offsetWidth;
     els.view.classList.add('view-enter');

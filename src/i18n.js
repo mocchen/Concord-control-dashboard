@@ -231,6 +231,8 @@ const DICTIONARY = {
   '正在加载代理组…': 'Loading proxy groups…',
   '测速中…': 'Testing…',
   '测试延迟': 'Test latency',
+  '未被策略组选中': 'Unused by groups',
+  '最近延迟走势': 'Recent latency',
   '测试 ': 'Test ',
   '的延迟': 'latency',
   '测速': 'Test',
@@ -521,6 +523,17 @@ const DICTIONARY = {
   '无法取消固定。': 'Unable to clear the fixed selection.',
 
   // Punctuation used by interpolated messages
+  '{n} 个节点': '{n} nodes',
+  '覆盖 {n} 个地区': 'Covers {n} regions',
+  '{n} 个可定位': '{n} located',
+  '活跃 {n} 个': '{n} active',
+  '测速中 {done}/{total}': 'Testing {done}/{total}',
+  '{n} 连接': '{n} conns',
+  '关联策略组：{groups}': 'Groups: {groups}',
+  '当前活跃连接：{n}': 'Active connections: {n}',
+  '当前：': 'Current: ',
+  '测速中…': 'Testing…',
+  '测试延迟': 'Test latency',
   '。': '.',
   '，': ', ',
   '：': ': ',
@@ -578,6 +591,14 @@ const SKIP_TEXT_SELECTOR = [
   '.status-isp',
   '.rule-payload',
   '.provider-name',
+  '.gn-name',
+  '.gn-sub',
+  '.gt-title',
+  '.gt-sub',
+  '.nd-name',
+  '.rule-target-name',
+  '.sd-meta',
+  '.no-translate',
 ].join(',');
 
 const SKIP_ATTRIBUTE_SELECTOR = [
@@ -606,6 +627,11 @@ const SKIP_ATTRIBUTE_SELECTOR = [
   '.status-isp',
   '.rule-payload',
   '.provider-name',
+  '.gn-name',
+  '.proxy-node',
+  '.group-drawer-item',
+  '.rule-target-name',
+  '.no-translate',
 ].join(',');
 
 const TRANSLATED_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt'];
@@ -624,6 +650,14 @@ export function translate(value) {
 }
 
 export const t = translate;
+
+// Translate template first, then interpolate values so names never get regex-translated.
+export function tf(template, vars = {}) {
+  const base = language === 'en' ? (DICTIONARY[template] ?? template) : template;
+  return String(base).replace(/\{(\w+)\}/g, (match, key) =>
+    Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match,
+  );
+}
 
 function skippedText(node) {
   const parent = node.parentElement;
@@ -788,5 +822,8 @@ export function setLanguage(next) {
       attributes: true,
       attributeFilter: TRANSLATED_ATTRIBUTES,
     });
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('concord:languagechange'));
   }
 }

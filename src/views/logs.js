@@ -1,6 +1,6 @@
 import { ApiStream } from '../api.js';
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t } from '../i18n.js?v=2026122549';
 import { emptyState, h, toast } from '../ui.js?v=20261225-1';
 import {
   formatClock,

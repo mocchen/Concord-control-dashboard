@@ -887,7 +887,11 @@ export function renderDashboard(container, ctx) {
     refs.nodeAvatar.title = nodeName || group?.name || '';
 
     const badges = [];
-    if (group) badges.push(chip(group.name, 'blue'));
+    if (group) {
+      const groupChip = chip(group.name, 'blue');
+      groupChip.setAttribute('data-i18n-skip', 'true');
+      badges.push(groupChip);
+    }
     if (node?.type) badges.push(chip(node.type));
     if (nodeName || group) badges.push(chip(`质量 ${quality.label}`, quality.tone));
     if (badges.length === 0) badges.push(chip('暂无代理组'));
@@ -1615,7 +1619,9 @@ export function renderDashboard(container, ctx) {
       title: '关闭',
       html: icon('x', 19),
     });
-    const subNow = h('div', { class: 'group-drawer-sub' });
+    const subNowLabel = h('span');
+    const subNowValue = h('span', { 'data-i18n-skip': 'true' });
+    const subNow = h('div', { class: 'group-drawer-sub' }, subNowLabel, subNowValue);
     const searchInput = h('input', {
       type: 'search',
       placeholder: '搜索节点',
@@ -1719,10 +1725,12 @@ export function renderDashboard(container, ctx) {
     function sync() {
       if (!alive) return;
       const now = current();
-      const subText = now ? `当前：${displayNameFor(now)}` : '当前未选择节点';
-      if (subNow.dataset.raw !== subText) {
-        subNow.textContent = subText;
-        subNow.dataset.raw = subText;
+      const labelText = now ? '当前：' : '当前未选择节点';
+      const valueText = now ? displayNameFor(now) : '';
+      if (subNow.dataset.raw !== `${labelText}|${valueText}`) {
+        subNowLabel.textContent = labelText;
+        subNowValue.textContent = valueText;
+        subNow.dataset.raw = `${labelText}|${valueText}`;
       }
       for (const name of members) {
         const entry = itemMap.get(name);
@@ -1757,7 +1765,7 @@ export function renderDashboard(container, ctx) {
           h(
             'span',
             { class: 'drawer-head-text' },
-            h('span', { class: 'drawer-head-title', text: group.name, title: group.name }),
+            h('span', { class: 'drawer-head-title', text: group.name, title: group.name, 'data-i18n-skip': 'true' }),
             h('span', {
               class: 'drawer-head-sub',
               text: `${groupKindLabel(group.type)} · ${group.all.length} 个节点`,

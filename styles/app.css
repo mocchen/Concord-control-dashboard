@@ -5924,8 +5924,8 @@ span.flag-icon {
 
 @keyframes viewEnter {
   from {
-    opacity: 0;
-    transform: translateY(12px);
+    opacity: 0.35;
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -5934,7 +5934,11 @@ span.flag-icon {
 }
 
 .view-enter {
-  animation: viewEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: viewEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#view {
+  transition: none;
 }
 
 /* Hide scrollbars inside cards while keeping scrollability */
