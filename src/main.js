@@ -19,7 +19,7 @@ import {
   setButtonBusy,
   toast,
 } from './ui.js?v=20261225-1';
-import { renderDashboard } from './views/dashboard.js?v=2026122549';
+import { renderDashboard } from './views/dashboard.js?v=2026122551';
 import { renderProxies } from './views/proxies.js?v=20261225-12';
 import { renderGlobe } from './views/globe.js?v=2026122549';
 import { renderConnections } from './views/connections.js?v=20261225-2';

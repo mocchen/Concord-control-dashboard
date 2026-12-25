@@ -169,9 +169,10 @@ function chip(text, tone = '') {
 }
 
 function countNodes(proxies) {
-  const builtins = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE']);
+  const builtinTypes = new Set(['Direct', 'Reject', 'RejectDrop', 'Pass', 'Compatible', 'PassRule']);
+  const builtinNames = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE', 'PASS-RULE']);
   return Object.values(proxies ?? {}).filter(
-    (proxy) => !Array.isArray(proxy?.all) && !builtins.has(proxy?.name),
+    (proxy) => proxy && !Array.isArray(proxy.all) && !builtinTypes.has(proxy.type) && !builtinNames.has(proxy.name),
   ).length;
 }
 
