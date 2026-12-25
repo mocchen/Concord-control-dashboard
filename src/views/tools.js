@@ -4,14 +4,16 @@ import {
   h,
   setButtonBusy,
   toast,
-} from '../ui.js';
+} from '../ui.js?v=20261225-1';
 import {
   apiDisplay,
   DEFAULT_TEST_URL,
+  displayNameFor,
   formatBytes,
   formatNumber,
   isAbortError,
   normalizeTestUrl,
+  visibleProxyGroups,
 } from '../utils.js';
 
 const GEO_RESOURCES = [
@@ -28,6 +30,29 @@ const DNS_PROVIDERS = {
   cloudflare: { label: 'Cloudflare DNS', url: 'https://cloudflare-dns.com/dns-query' },
   google: { label: 'Google DNS', url: 'https://dns.google/resolve' },
 };
+
+const SPLIT_FALLBACK_GROUPS = ['漏网之鱼', 'Final', 'MATCH'];
+const SPLIT_SITES = [
+  { id: 'alibaba', name: '阿里巴巴', host: 'www.alibaba.com', category: '国内', groups: ['直连'] },
+  { id: 'netease', name: '网易', host: 'www.163.com', category: '国内', groups: ['直连'] },
+  { id: 'bytedance', name: '字节跳动', host: 'www.bytedance.com', category: '国内', groups: ['直连'] },
+  { id: 'tencent', name: '腾讯', host: 'www.tencent.com', category: '国内', groups: ['直连'] },
+  { id: 'qualcomm-cn', name: 'Qualcomm 中国网络', host: 'www.qualcomm.cn', category: '国内', groups: ['直连'] },
+  { id: 'cloudflare-cn', name: 'Cloudflare 中国网络', host: 'cloudflare.cn', category: '国内', groups: ['直连'] },
+  { id: 'bilibili', name: 'Bilibili', host: 'www.bilibili.com', category: '国内', groups: ['Bilibili'] },
+  { id: 'cloudflare', name: 'Cloudflare', host: 'www.cloudflare.com', category: '国际', groups: ['默认代理'] },
+  { id: 'discord', name: 'Discord', host: 'discord.com', category: '国际', groups: ['默认代理'] },
+  { id: 'visa', name: 'Visa', host: 'www.visa.com', category: '国际', groups: ['默认代理'] },
+  { id: 'x', name: 'X', host: 'x.com', category: '国际', groups: ['默认代理'] },
+  { id: 'medium', name: 'Medium', host: 'medium.com', category: '国际', groups: ['默认代理'] },
+  { id: 'chatgpt', name: 'ChatGPT', host: 'chatgpt.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'sora', name: 'Sora', host: 'sora.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'openai', name: 'OpenAI', host: 'openai.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'claude', name: 'Claude', host: 'claude.ai', category: '国际 AI', groups: ['AI'] },
+  { id: 'grok', name: 'Grok', host: 'grok.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'anthropic', name: 'Anthropic', host: 'anthropic.com', category: '国际 AI', groups: ['AI'] },
+  { id: 'perplexity', name: 'Perplexity', host: 'www.perplexity.ai', category: '国际 AI', groups: ['AI'] },
+];
 
 async function dohQuery(provider, name, type) {
   const endpoint = new URL(provider.url);
@@ -192,6 +217,26 @@ export function renderTools(container, ctx) {
         <p class="tool-hint">通过核心的 DNS 解析器查询域名解析结果，不会修改 DNS 缓存。</p>
       </section>
 
+      <section class="card tool-card tool-split-card" id="tool-split">
+        <div class="card-header">
+          <div class="card-label">${icon('route', 16)} 网站分流检测</div>
+          <button class="btn ghost tool-card-btn" id="tool-split-refresh" type="button">${icon('refresh', 14)}<span>刷新</span></button>
+        </div>
+        <div class="split-tools-bar">
+          <div class="filter-chips" id="tool-split-filters" role="group" aria-label="分流分类筛选">
+            <button class="chip-btn active" type="button" data-split-cat="all">全部</button>
+            <button class="chip-btn" type="button" data-split-cat="国内">国内</button>
+            <button class="chip-btn" type="button" data-split-cat="国际">国际</button>
+            <button class="chip-btn" type="button" data-split-cat="国际 AI">国际 AI</button>
+          </div>
+          <span class="split-meta" id="tool-split-meta">正在加载…</span>
+        </div>
+        <div class="split-test-list" id="tool-split-list">
+          <div class="geo-empty">正在读取代理组与模式…</div>
+        </div>
+        <p class="tool-hint">根据当前出站模式和各网站所属策略组的选中节点推算出口方向，用于核对分流配置。</p>
+      </section>
+
       <section class="card tool-card tool-providers-card" id="tool-providers">
         <div class="card-header">
           <div class="card-label">${icon('layers', 16)} 提供者</div>
@@ -268,6 +313,10 @@ export function renderTools(container, ctx) {
     ruleProviders: container.querySelector('#tool-rule-providers'),
     proxyProvidersCount: container.querySelector('#tool-proxy-providers-count'),
     ruleProvidersCount: container.querySelector('#tool-rule-providers-count'),
+    splitRefresh: container.querySelector('#tool-split-refresh'),
+    splitFilters: container.querySelector('#tool-split-filters'),
+    splitMeta: container.querySelector('#tool-split-meta'),
+    splitList: container.querySelector('#tool-split-list'),
   };
 
   let destroyed = false;
@@ -279,6 +328,11 @@ export function renderTools(container, ctx) {
   let ruleProvidersError = '';
   let providersLoading = false;
   const providerBusy = new Set();
+  let splitProxies = {};
+  let splitMode = 'rule';
+  let splitCat = 'all';
+  let splitLoaded = false;
+  let splitLoading = false;
   const DNS_STATUS = {
     0: 'NOERROR',
     1: 'FORMERR',
@@ -691,6 +745,115 @@ export function renderTools(container, ctx) {
     }
   }
 
+  function splitPrimaryGroup(proxies, mode) {
+    const groups = visibleProxyGroups(proxies, mode);
+    if (String(mode || '').toLowerCase() === 'global') {
+      const global = groups.find((g) => g.name === 'GLOBAL');
+      if (global) return global;
+    }
+    return (
+      groups.find((g) => /proxy/i.test(g.name)) ||
+      groups.find((g) => g.type === 'Selector') ||
+      groups[0] ||
+      null
+    );
+  }
+
+  function splitGroupFor(site) {
+    if (splitMode === 'global') return splitPrimaryGroup(splitProxies, splitMode);
+    const groups = Object.values(splitProxies).filter(
+      (group) => Array.isArray(group?.all) && !group.hidden && group.name !== 'GLOBAL',
+    );
+    const names = [...(site.groups || []), ...SPLIT_FALLBACK_GROUPS];
+    for (const name of names) {
+      const group = groups.find((g) => String(g.name).toLowerCase() === String(name).toLowerCase());
+      if (group) return group;
+    }
+    return splitPrimaryGroup(splitProxies, splitMode);
+  }
+
+  function splitTargetFor(site) {
+    if (!splitLoaded || Object.keys(splitProxies).length === 0) return '';
+    if (splitMode === 'direct') return splitProxies.DIRECT ? 'DIRECT' : '';
+    const group = splitGroupFor(site);
+    let name = group?.now || '';
+    const seen = new Set();
+    while (name && splitProxies[name]?.all && !seen.has(name) && seen.size < 8) {
+      seen.add(name);
+      name = splitProxies[name].now || '';
+    }
+    if (!name || !splitProxies[name] || Array.isArray(splitProxies[name].all)) return '';
+    return name;
+  }
+
+  function renderSplitList() {
+    const visible = SPLIT_SITES.filter(
+      (site) => splitCat === 'all' || site.category === splitCat,
+    );
+    let directCount = 0;
+    let proxyCount = 0;
+    const rows = visible.map((site) => {
+      const group = splitGroupFor(site);
+      const target = splitTargetFor(site);
+      const route = !target
+        ? { label: '未匹配', tone: 'unknown' }
+        : ['DIRECT', 'PASS', 'COMPATIBLE'].includes(target.toUpperCase())
+          ? { label: '直连', tone: 'direct' }
+          : { label: '代理', tone: 'proxy' };
+      if (route.tone === 'direct') directCount += 1;
+      else if (route.tone === 'proxy') proxyCount += 1;
+      return h(
+        'div',
+        { class: 'split-test-row' },
+        h('span', { class: `split-test-dot ${route.tone}` }),
+        h('span', { class: 'split-test-site', text: site.name, title: site.host }),
+        h('span', {
+          class: `split-test-category ${site.category.includes('国内') ? 'domestic' : 'foreign'}`,
+          text: site.category,
+        }),
+        h('span', { class: 'split-test-group', text: group?.name || '未匹配', title: group?.name || '' }),
+        h('span', { class: `split-test-route ${route.tone}`, text: route.label }),
+        h('span', { class: 'split-test-node', text: target ? displayNameFor(target) : '—', title: target || '' }),
+      );
+    });
+    refs.splitMeta.textContent = splitLoaded
+      ? `显示 ${rows.length} 个网站 · 直连 ${directCount} · 代理 ${proxyCount}`
+      : '正在加载…';
+    if (rows.length === 0) {
+      refs.splitList.replaceChildren(h('div', { class: 'geo-empty', text: '没有匹配的网站。' }));
+      return;
+    }
+    refs.splitList.replaceChildren(...rows);
+  }
+
+  async function loadSplit({ manual = false } = {}) {
+    if (splitLoading || destroyed) return;
+    splitLoading = true;
+    if (manual) setButtonBusy(refs.splitRefresh, true, '刷新中…');
+    try {
+      const [proxyResult, configResult] = await Promise.allSettled([
+        ctx.api.proxies({ timeout: 10_000 }),
+        ctx.api.configs({ timeout: 10_000 }),
+      ]);
+      if (proxyResult.status === 'rejected') throw proxyResult.reason;
+      splitProxies = proxyResult.value || {};
+      if (configResult.status === 'fulfilled') {
+        splitMode = String(configResult.value?.mode || 'rule').toLowerCase();
+      }
+      splitLoaded = true;
+      if (!destroyed) renderSplitList();
+      if (manual && !destroyed) toast('分流信息已刷新。', 'success', { duration: 1800 });
+    } catch (error) {
+      if (!destroyed && !isAbortError(error)) {
+        refs.splitMeta.textContent = '加载失败';
+        if (manual) toast(error?.message || '无法读取分流信息。', 'error');
+      }
+    } finally {
+      splitLoading = false;
+      if (!destroyed && refs.splitRefresh.disabled) setButtonBusy(refs.splitRefresh, false);
+    }
+  }
+
   async function testAllGroups(button) {
     const groups = await ctx.api.proxies({ timeout: 10_000 });
     const list = Object.values(groups ?? {}).filter(
@@ -895,6 +1058,16 @@ export function renderTools(container, ctx) {
       updateProvider('rule', button.dataset.providerName);
     }
   });
+  refs.splitRefresh.addEventListener('click', () => loadSplit({ manual: true }));
+  refs.splitFilters.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-split-cat]');
+    if (!button) return;
+    splitCat = button.dataset.splitCat;
+    for (const chip of refs.splitFilters.querySelectorAll('[data-split-cat]')) {
+      chip.classList.toggle('active', chip === button);
+    }
+    renderSplitList();
+  });
 
   buildActions();
   renderConnection();
@@ -903,6 +1076,7 @@ export function renderTools(container, ctx) {
   renderTestUrl();
   loadGeo();
   loadProviders();
+  loadSplit();
 
   (async () => {
     try {

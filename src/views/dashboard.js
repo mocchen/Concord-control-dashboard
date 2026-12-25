@@ -1,7 +1,7 @@
 import { brandIcon, icon } from '../icons.js';
 import { groupIconElement } from '../group-icon.js';
 import { flagIconElement } from '../flag-icon.js';
-import { emptyState, h, openModal, toast } from '../ui.js';
+import { emptyState, h, openModal, toast } from '../ui.js?v=20261225-1';
 import {
   apiDisplay,
   delay as wait,
@@ -11,6 +11,7 @@ import {
   formatBytes,
   formatNumber,
   formatSpeed,
+  DEFAULT_TEST_URL,
   initialsFor,
   isAbortError,
   lastDelay,
@@ -138,32 +139,10 @@ const ALL_SERVICES = [
 ];
 
 const PRIMARY_SERVICES = ALL_SERVICES.filter((service) =>
-  ['google', 'youtube'].includes(service.id),
+  ['google', 'youtube', 'chatgpt'].includes(service.id),
 );
 
 const RULE_FALLBACK_GROUPS = ['漏网之鱼', 'Final', 'MATCH'];
-
-const SPLIT_TEST_SITES = [
-  { id: 'alibaba', name: '阿里巴巴', host: 'www.alibaba.com', category: '国内', groups: ['直连'] },
-  { id: 'netease', name: '网易', host: 'www.163.com', category: '国内', groups: ['直连'] },
-  { id: 'bytedance', name: '字节跳动', host: 'www.bytedance.com', category: '国内', groups: ['直连'] },
-  { id: 'tencent', name: '腾讯', host: 'www.tencent.com', category: '国内', groups: ['直连'] },
-  { id: 'qualcomm-cn', name: 'Qualcomm 中国网络', host: 'www.qualcomm.cn', category: '国内', groups: ['直连'] },
-  { id: 'cloudflare-cn', name: 'Cloudflare 中国网络', host: 'cloudflare.cn', category: '国内', groups: ['直连'] },
-  { id: 'bilibili', name: 'Bilibili', host: 'www.bilibili.com', category: '国内', groups: ['Bilibili'] },
-  { id: 'cloudflare', name: 'Cloudflare', host: 'www.cloudflare.com', category: '国际', groups: ['默认代理'] },
-  { id: 'discord', name: 'Discord', host: 'discord.com', category: '国际', groups: ['默认代理'] },
-  { id: 'visa', name: 'Visa', host: 'www.visa.com', category: '国际', groups: ['默认代理'] },
-  { id: 'x', name: 'X', host: 'x.com', category: '国际', groups: ['默认代理'] },
-  { id: 'medium', name: 'Medium', host: 'medium.com', category: '国际', groups: ['默认代理'] },
-  { id: 'chatgpt', name: 'ChatGPT', host: 'chatgpt.com', category: '国际 AI', groups: ['AI'] },
-  { id: 'sora', name: 'Sora', host: 'sora.com', category: '国际 AI', groups: ['AI'] },
-  { id: 'openai', name: 'OpenAI', host: 'openai.com', category: '国际 AI', groups: ['AI'] },
-  { id: 'claude', name: 'Claude', host: 'claude.ai', category: '国际 AI', groups: ['AI'] },
-  { id: 'grok', name: 'Grok', host: 'grok.com', category: '国际 AI', groups: ['AI'] },
-  { id: 'anthropic', name: 'Anthropic', host: 'anthropic.com', category: '国际 AI', groups: ['AI'] },
-  { id: 'perplexity', name: 'Perplexity', host: 'www.perplexity.ai', category: '国际 AI', groups: ['AI'] },
-];
 
 function visibleGroups(proxies, mode) {
   return visibleProxyGroups(proxies, mode);
@@ -254,10 +233,13 @@ export function renderDashboard(container, ctx) {
                 <div class="meta-value" id="dash-nodes">—</div>
               </div>
               <div class="status-ip" id="dash-ip-info" title="数据来源：ip.sb">
-                <button class="status-ip-label status-ip-source" id="dash-ip-source" type="button" title="切换 IP 查询 API" aria-label="切换 IP 查询 API">
-                  IP · <span id="dash-ip-source-name">ip.sb</span>
-                  ${icon('sliders', 12)}
-                </button>
+                <span class="status-ip-source-row">
+                  <button class="status-ip-label status-ip-source" id="dash-ip-source" type="button" title="切换 IP 查询 API" aria-label="切换 IP 查询 API">
+                    IP · <span id="dash-ip-source-name">ip.sb</span>
+                    ${icon('sliders', 12)}
+                  </button>
+                  <button class="ip-copy-btn ip-refresh-btn" id="dash-ip-refresh" type="button" title="刷新 IP 信息" aria-label="刷新 IP 信息">${icon('refresh', 12)}</button>
+                </span>
                 <span class="status-ip-values">
                   <span class="status-ip-line">
                     <span class="status-ip-family">IPv4</span>
@@ -404,13 +386,6 @@ export function renderDashboard(container, ctx) {
         <div class="group-list" id="dash-groups"></div>
       </section>
 
-      <section class="card span-12 split-card">
-        <div class="card-header">
-          <div class="card-label">${icon('route', 16)} <span>网站分流检测</span></div>
-          <span class="split-meta" id="dash-split-meta">基于当前连接统计</span>
-        </div>
-        <div class="split-test-list" id="dash-split-tests"></div>
-      </section>
     </div>`;
 
   const refs = {
@@ -447,6 +422,7 @@ export function renderDashboard(container, ctx) {
     sparkDown: container.querySelector('#dash-spark-down'),
     ipInfo: container.querySelector('#dash-ip-info'),
     ipSource: container.querySelector('#dash-ip-source'),
+    ipRefresh: container.querySelector('#dash-ip-refresh'),
     ipSourceName: container.querySelector('#dash-ip-source-name'),
     ip: container.querySelector('#dash-ip'),
     isp: container.querySelector('#dash-isp'),
@@ -458,8 +434,6 @@ export function renderDashboard(container, ctx) {
     connRows: container.querySelector('#dash-conn-rows'),
     groupCount: container.querySelector('#dash-group-count'),
     groups: container.querySelector('#dash-groups'),
-    splitTests: container.querySelector('#dash-split-tests'),
-    splitMeta: container.querySelector('#dash-split-meta'),
   };
 
   let destroyed = false;
@@ -479,6 +453,7 @@ export function renderDashboard(container, ctx) {
   let ipInfo = null;
   let ipRevealed = false;
   let ipLoading = true;
+  let recentGroupSelection = null;
   let ipInfoController = null;
   let ipInfoRequest = 0;
   let lastExitKey = '';
@@ -510,7 +485,7 @@ export function renderDashboard(container, ctx) {
   }
 
   function ispFromIpData(data) {
-    return String(
+    const raw = String(
       data?.isp ||
         data?.organization ||
         data?.asn_organization ||
@@ -519,6 +494,7 @@ export function renderDashboard(container, ctx) {
         data?.connection?.org ||
         '',
     ).trim();
+    return raw.replace(/^AS\d+\s+/i, '');
   }
 
   function normalizeIpInfo(data) {
@@ -571,6 +547,7 @@ export function renderDashboard(container, ctx) {
     refs.ipInfo.title = hasIp
       ? `数据来源：${providerLabel}`
       : '无法获取 IP 信息';
+    refs.ipRefresh?.classList.toggle('is-spinning', ipLoading);
   }
 
   function toggleIpVisibility() {
@@ -690,16 +667,23 @@ export function renderDashboard(container, ctx) {
         timeout: 5000,
       });
       const connections = Array.isArray(snapshot?.connections) ? snapshot.connections : [];
-      const stale = connections.filter((connection) => {
-        const host = String(
-          connection?.metadata?.host || connection?.metadata?.sniffHost || '',
-        )
-          .toLowerCase()
-          .replace(/\.$/, '');
-        return IP_LOOKUP_HOSTS.has(host);
-      });
+      const isIpHost = (value) => {
+        const host = String(value || '').toLowerCase().replace(/\.$/, '');
+        return (
+          host === 'ip.sb' ||
+          host.endsWith('.ip.sb') ||
+          host === 'ipinfo.io' ||
+          host.endsWith('.ipinfo.io')
+        );
+      };
+      const stale = connections.filter(
+        (connection) =>
+          isIpHost(connection?.metadata?.host) || isIpHost(connection?.metadata?.sniffHost),
+      );
       await Promise.allSettled(
-        stale.map((connection) => ctx.api.closeConnection(connection.id)),
+        stale.map((connection) =>
+          ctx.api.closeConnection(connection.id, { signal, timeout: 4000 }),
+        ),
       );
     } catch {
       // The IP lookup can still proceed if this cleanup call fails.
@@ -711,6 +695,7 @@ export function renderDashboard(container, ctx) {
     if (ipInfoController && !force) return;
     if (ipInfoController) ipInfoController.abort();
     ipLoading = true;
+    ipInfo = null;
     if (force) {
       ipRetryCount = 0;
       window.clearTimeout(ipRetryTimer);
@@ -720,13 +705,37 @@ export function renderDashboard(container, ctx) {
     const requestId = ++ipInfoRequest;
     const controller = new AbortController();
     ipInfoController = controller;
-    const timer = window.setTimeout(() => controller.abort(), 15_000);
+    const timer = window.setTimeout(() => controller.abort(), 12_000);
     try {
       await closeStaleIpConnections(controller.signal);
-      const data = await fetchExitIp(controller.signal);
+      await wait(200, controller.signal).catch(() => {});
+      const providers = orderedIpProviders();
+      const v4Urls = [
+        ...new Set([
+          ...providers.flatMap((p) => p.v4),
+          ...providers.flatMap((p) => p.fallback),
+        ]),
+      ];
+      const v6Urls = [...new Set(providers.flatMap((p) => p.v6))];
+      let resolvedCount = 0;
+      const tasks = [
+        raceFamily(v4Urls, 'v4', controller.signal).then((record) => {
+          if (destroyed || requestId !== ipInfoRequest || !record) return;
+          ipInfo = { ...(ipInfo || { v4: null, v6: null }), v4: record };
+          resolvedCount += 1;
+          renderIpInfo();
+        }).catch(() => {}),
+        raceFamily(v6Urls, 'v6', controller.signal).then((record) => {
+          if (destroyed || requestId !== ipInfoRequest || !record) return;
+          ipInfo = { ...(ipInfo || { v4: null, v6: null }), v6: record };
+          resolvedCount += 1;
+          renderIpInfo();
+        }).catch(() => {}),
+      ];
+      await Promise.allSettled(tasks);
+      if (resolvedCount === 0) throw new Error('IP lookup failed');
       if (!destroyed && requestId === ipInfoRequest) {
         ipLoading = false;
-        ipInfo = normalizeIpInfo(data);
         ipRetryCount = 0;
         renderIpInfo();
       }
@@ -741,7 +750,7 @@ export function renderDashboard(container, ctx) {
           ipRetryTimer = window.setTimeout(() => {
             ipRetryTimer = null;
             if (!destroyed) loadIpInfo();
-          }, 2500);
+          }, 2000);
         } else {
           ipLoading = false;
         }
@@ -753,48 +762,71 @@ export function renderDashboard(container, ctx) {
     }
   }
 
-  async function fetchExitIp(signal) {
-    const providers = orderedIpProviders();
-    const fetchJson = async (url) => {
-      const response = await fetch(url, {
-        signal,
-        cache: 'no-store',
+  function fetchIpCandidate(url, family, signal, timeoutMs = 5500) {
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener('abort', onAbort, { once: true });
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const sep = url.includes('?') ? '&' : '?';
+    return fetch(`${url}${sep}_t=${Date.now()}`, {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
+      .then((data) => {
+        const ip = String(data?.ip ?? '').trim();
+        if (!ip) throw new Error('empty ip');
+        const isV6 = ip.includes(':');
+        if (family === 'v6' ? !isV6 : isV6) throw new Error('family mismatch');
+        return { ip, isp: ispFromIpData(data) };
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
       });
-      if (!response.ok) throw new Error(`ip.sb HTTP ${response.status}`);
-      return response.json();
-    };
-    const fetchFamily = async (urls, family) => {
-      for (const url of urls) {
-        try {
-          const data = await fetchJson(url);
-          const ip = String(data?.ip ?? '').trim();
-          if (!ip) continue;
-          const isV6 = ip.includes(':');
-          if (family === 'v6' ? !isV6 : isV6) continue;
-          return data;
-        } catch {
-          if (signal.aborted) return null;
-        }
+  }
+
+  function raceFamily(urls, family, signal, timeoutMs = 8000) {
+    const raceController = new AbortController();
+    const onAbort = () => raceController.abort();
+    if (signal.aborted) return Promise.reject(new Error('aborted'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    const attempts = urls.map((url) =>
+      fetchIpCandidate(url, family, raceController.signal).catch(() => null),
+    );
+    return new Promise((resolve, reject) => {
+      let remaining = attempts.length;
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('IP lookup timeout'));
+      }, timeoutMs);
+      for (const p of attempts) {
+        p.then((value) => {
+          if (settled) return;
+          if (value != null) {
+            settled = true;
+            window.clearTimeout(timer);
+            raceController.abort();
+            resolve(value);
+            return;
+          }
+          remaining -= 1;
+          if (remaining === 0) {
+            settled = true;
+            window.clearTimeout(timer);
+            reject(new Error('all candidates failed'));
+          }
+        });
       }
-      return null;
-    };
-    const [v4, v6] = await Promise.all([
-      fetchFamily(providers.flatMap((provider) => provider.v4), 'v4'),
-      fetchFamily(providers.flatMap((provider) => provider.v6), 'v6'),
-    ]);
-    if (v4 || v6) return { v4, v6 };
-    if (signal.aborted) throw new Error('IP lookup aborted');
-    for (const url of providers.flatMap((provider) => provider.fallback)) {
-      try {
-        const data = await fetchJson(url);
-        const ip = String(data?.ip ?? '');
-        if (!ip) continue;
-        return ip.includes(':') ? { v4: null, v6: data } : { v4: data, v6: null };
-      } catch {
-        if (signal.aborted) break;
-      }
-    }
-    throw new Error('IP lookup failed');
+    }).finally(() => {
+      signal.removeEventListener('abort', onAbort);
+    });
   }
 
   function renderStatusCard() {
@@ -951,26 +983,137 @@ export function renderDashboard(container, ctx) {
     renderServiceDrawer();
   }
 
-  function renderServiceDrawer() {
-    if (!serviceDrawer) return;
-    serviceDrawer.body.replaceChildren(
-      ...ALL_SERVICES.map((service) => serviceRow(service)),
+  const SD_API_ITEM = { id: '__api__', name: 'API', isApi: true };
+  const sdRowCache = new Map();
+
+  function createSdRow(item) {
+    const iconEl = item.isApi
+      ? h('span', { class: 'sd-icon', html: icon('globe', 18) })
+      : h('span', { class: 'sd-icon brand', style: { background: item.color } });
+    if (!item.isApi) {
+      if (item.text) iconEl.textContent = item.text;
+      else iconEl.innerHTML = brandIcon(item.brand, 16);
+    }
+    const metaEl = h('span', { class: 'sd-meta' });
+    const pillEl = h('span', { class: 'sd-pill' });
+    const el = h(
+      'div',
+      { class: `sd-row${item.isApi ? ' is-api' : ''}` },
+      iconEl,
+      h('span', { class: 'sd-info' }, h('span', { class: 'sd-name', text: item.name }), metaEl),
+      pillEl,
     );
+    return { el, metaEl, pillEl, state: {} };
+  }
+
+  function updateSdRow(entry, item) {
+    const s = entry.state;
+    const metaText = item.isApi
+      ? apiDisplay(ctx.settings.apiBase || '') || 'Core API'
+      : serviceGroupFor(item)?.name || serviceTargetNode(item) || '—';
+    if (s.meta !== metaText) {
+      entry.metaEl.textContent = metaText;
+      entry.metaEl.title = metaText;
+      s.meta = metaText;
+    }
+    let mode;
+    let cls;
+    let text = '';
+    if (item.isApi) {
+      const ping = Number(data.ping) || 0;
+      cls = `sd-pill${ping > 0 ? ' ' + delayTone(ping) : ''}`;
+      text = ping > 0 ? `${ping} ms` : '—';
+      mode = `text:${text}`;
+    } else {
+      const r = serviceResults[item.id];
+      if (!r || r.state === 'idle') {
+        cls = 'sd-pill';
+        text = '待检测';
+        mode = `text:${text}`;
+      } else if (r.state === 'testing') {
+        cls = 'sd-pill testing';
+        mode = 'spin';
+      } else {
+        const d = Number(r.delay) || 0;
+        cls = `sd-pill ${d > 0 ? delayTone(d) : 'bad'}`;
+        text = delayLabel(d);
+        mode = `text:${text}`;
+      }
+    }
+    if (s.pillClass !== cls) {
+      entry.pillEl.className = cls;
+      s.pillClass = cls;
+    }
+    if (s.mode !== mode) {
+      if (mode === 'spin') {
+        entry.pillEl.replaceChildren(h('span', { class: 'mini-spinner' }));
+      } else {
+        entry.pillEl.textContent = text;
+      }
+      s.mode = mode;
+    }
+  }
+
+  function renderServiceDrawer() {
+    if (!serviceDrawer || destroyed) return;
+    const drawer = serviceDrawer;
+    const items = [SD_API_ITEM, ...ALL_SERVICES];
+    if (!drawer.built) {
+      const fragment = document.createDocumentFragment();
+      for (const item of items) {
+        const entry = createSdRow(item);
+        sdRowCache.set(item.id, entry);
+        fragment.append(entry.el);
+      }
+      drawer.body.replaceChildren(fragment);
+      drawer.built = true;
+    }
+    for (const item of items) {
+      const entry = sdRowCache.get(item.id);
+      if (entry) updateSdRow(entry, item);
+    }
+    let ok = 0;
+    let bad = 0;
+    let testing = 0;
+    for (const service of ALL_SERVICES) {
+      const r = serviceResults[service.id];
+      if (!r || r.state === 'idle') continue;
+      if (r.state === 'testing') testing += 1;
+      else if (Number(r.delay) > 0) ok += 1;
+      else bad += 1;
+    }
+    const setCount = (el, value) => {
+      const text = String(value);
+      if (el.childNodes.length === 1 && el.firstChild.nodeType === 3) {
+        if (el.firstChild.nodeValue !== text) el.firstChild.nodeValue = text;
+      } else {
+        el.textContent = text;
+      }
+    };
+    setCount(drawer.statTotal, ALL_SERVICES.length);
+    setCount(drawer.statOk, ok);
+    setCount(drawer.statBad, bad);
     const targets = [
       ...new Set(
         ALL_SERVICES.map((service) => serviceTargetNode(service)).filter(Boolean),
       ),
     ];
-    serviceDrawer.target.textContent =
+    const baseText =
       targets.length === 0
         ? '等待核心返回代理信息'
         : targets.length === 1
           ? `检测节点：${displayNameFor(targets[0])}`
           : '按分流策略检测各服务';
+    const nextTargetText = testing > 0 ? `${baseText} · 检测中 ${testing}` : baseText;
+    if (drawer.target.dataset.raw !== nextTargetText) {
+      drawer.target.textContent = nextTargetText;
+      drawer.target.dataset.raw = nextTargetText;
+    }
   }
 
   function openServiceDrawer() {
     if (serviceDrawer || destroyed) return;
+    closeGroupDrawer({ immediate: true });
     const backdrop = h('div', { class: 'drawer-backdrop' });
     const panel = h('aside', {
       class: 'service-drawer',
@@ -979,14 +1122,14 @@ export function renderDashboard(container, ctx) {
       'aria-label': '服务状态',
     });
     const closeButton = h('button', {
-      class: 'icon-btn subtle compact',
+      class: 'icon-btn subtle compact drawer-close-btn',
       type: 'button',
       'aria-label': '关闭服务状态',
       title: '关闭',
-      html: icon('x', 20),
+      html: icon('x', 19),
     });
     const refreshButton = h('button', {
-      class: 'icon-btn subtle compact',
+      class: 'icon-btn subtle compact drawer-close-btn',
       type: 'button',
       'aria-label': '刷新服务状态',
       title: '刷新服务状态',
@@ -994,30 +1137,45 @@ export function renderDashboard(container, ctx) {
     });
     const target = h('div', { class: 'service-drawer-sub' });
     const body = h('div', { class: 'service-drawer-body' });
+    const makeStat = (cls, label) => {
+      const num = h('span', { class: 'sd-stat-num', text: '0' });
+      return { el: h('div', { class: `sd-stat ${cls}` }, num, h('span', { class: 'sd-stat-label', text: label })), num };
+    };
+    const totalStat = makeStat('', '服务总数');
+    const okStat = makeStat('good', '可用');
+    const badStat = makeStat('bad', '超时');
     panel.append(
       h(
         'div',
         { class: 'service-drawer-head' },
         h(
           'div',
-          { class: 'service-drawer-heading' },
+          { class: 'drawer-heading-box' },
+          h('span', { class: 'drawer-head-icon', html: icon('activity', 20) }),
           h(
-            'div',
-            { class: 'service-drawer-title' },
-            h('span', { html: icon('activity', 18) }),
-            h('span', { text: '服务状态' }),
+            'span',
+            { class: 'drawer-head-text' },
+            h('span', { class: 'drawer-head-title', text: '服务状态' }),
+            h('span', { class: 'drawer-head-sub', text: `${ALL_SERVICES.length + 1} 项实时连通性` }),
           ),
-          target,
         ),
         h('div', { class: 'service-drawer-actions' }, refreshButton, closeButton),
       ),
+      h('div', { class: 'service-drawer-stats' }, totalStat.el, okStat.el, badStat.el),
+      target,
       body,
     );
     const onKey = (event) => {
       if (event.key === 'Escape') closeServiceDrawer();
     };
+    let spinTimer = null;
     closeButton.addEventListener('click', () => closeServiceDrawer());
     refreshButton.addEventListener('click', () => {
+      refreshButton.classList.add('is-spinning');
+      window.clearTimeout(spinTimer);
+      spinTimer = window.setTimeout(() => {
+        refreshButton.classList.remove('is-spinning');
+      }, 1600);
       refreshServices();
       loadStatic();
     });
@@ -1025,12 +1183,26 @@ export function renderDashboard(container, ctx) {
     document.addEventListener('keydown', onKey);
     document.body.append(backdrop, panel);
     document.body.classList.add('drawer-open');
-    serviceDrawer = { backdrop, panel, body, target, onKey };
+    serviceDrawer = {
+      backdrop,
+      panel,
+      body,
+      target,
+      onKey,
+      spinTimer,
+      built: false,
+      statTotal: totalStat.num,
+      statOk: okStat.num,
+      statBad: badStat.num,
+      clearTimers: () => window.clearTimeout(spinTimer),
+    };
     renderServices();
     requestAnimationFrame(() => {
-      if (!serviceDrawer) return;
-      backdrop.classList.add('open');
-      panel.classList.add('open');
+      requestAnimationFrame(() => {
+        if (serviceDrawer?.panel !== panel) return;
+        backdrop.classList.add('open');
+        panel.classList.add('open');
+      });
     });
     closeButton.focus();
     syncServiceStatus();
@@ -1040,8 +1212,9 @@ export function renderDashboard(container, ctx) {
     if (!serviceDrawer) return;
     const drawer = serviceDrawer;
     serviceDrawer = null;
+    drawer.clearTimers?.();
     document.removeEventListener('keydown', drawer.onKey);
-    document.body.classList.remove('drawer-open');
+    if (!groupDrawer) document.body.classList.remove('drawer-open');
     const remove = () => {
       drawer.backdrop.remove();
       drawer.panel.remove();
@@ -1051,7 +1224,7 @@ export function renderDashboard(container, ctx) {
     } else {
       drawer.backdrop.classList.remove('open');
       drawer.panel.classList.remove('open');
-      window.setTimeout(remove, 220);
+      window.setTimeout(remove, 340);
     }
     if (!destroyed) renderServices();
   }
@@ -1163,105 +1336,145 @@ export function renderDashboard(container, ctx) {
 
   function renderTraffic() {
     const { up, down, upTotal, downTotal } = data.traffic;
-    refs.up.textContent = formatSpeed(up);
-    refs.down.textContent = formatSpeed(down);
-    refs.upTotal.textContent = formatBytes(upTotal);
-    refs.downTotal.textContent = formatBytes(downTotal);
-    refs.peakUp.textContent = `峰值 ${formatSpeed(Math.max(...upSamples))}`;
-    refs.peakDown.textContent = `峰值 ${formatSpeed(Math.max(...downSamples))}`;
-    refs.sparkUp.innerHTML = sparklineSvg(upSamples, 'up');
-    refs.sparkDown.innerHTML = sparklineSvg(downSamples, 'down');
+    setDashText(refs.up, formatSpeed(up));
+    setDashText(refs.down, formatSpeed(down));
+    setDashText(refs.upTotal, formatBytes(upTotal));
+    setDashText(refs.downTotal, formatBytes(downTotal));
+    setDashText(refs.peakUp, `峰值 ${formatSpeed(Math.max(...upSamples))}`);
+    setDashText(refs.peakDown, `峰值 ${formatSpeed(Math.max(...downSamples))}`);
+    const sparkUp = sparklineSvg(upSamples, 'up');
+    const sparkDown = sparklineSvg(downSamples, 'down');
+    if (refs.sparkUp.dataset.svg !== sparkUp) {
+      refs.sparkUp.innerHTML = sparkUp;
+      refs.sparkUp.dataset.svg = sparkUp;
+    }
+    if (refs.sparkDown.dataset.svg !== sparkDown) {
+      refs.sparkDown.innerHTML = sparkDown;
+      refs.sparkDown.dataset.svg = sparkDown;
+    }
   }
 
-  function connectionRow(connection) {
+  const dashRowPool = new Map();
+  let dashEmptyNode = null;
+
+  function setDashText(el, value) {
+    if (!el) return;
+    const str = String(value ?? '');
+    if (el.textContent === str) return;
+    if (el.childNodes.length === 1 && el.firstChild.nodeType === 3) {
+      el.firstChild.nodeValue = str;
+    } else {
+      el.textContent = str;
+    }
+  }
+
+  function createDashRow(connection) {
+    const sourceEl = h('span', { class: 'conn-app' });
+    const protoEl = h('span', { class: 'conn-proto' });
+    const targetEl = h('div', { class: 'conn-target' });
+    const exitNameEl = h('span', { class: 'conn-exit-name' });
+    const flagSlot = h('span', { style: { display: 'contents' } });
+    const exitEl = h('div', { class: 'conn-exit' }, flagSlot, exitNameEl);
+    const downTotalEl = h('span', { class: 'conn-traffic-total' });
+    const downRateEl = h('span', { class: 'conn-traffic-rate' });
+    const downCell = h('div', { class: 'conn-mono conn-traffic-cell' }, downTotalEl, downRateEl);
+    const upTotalEl = h('span', { class: 'conn-traffic-total' });
+    const upRateEl = h('span', { class: 'conn-traffic-rate' });
+    const upCell = h('div', { class: 'conn-mono conn-traffic-cell' }, upTotalEl, upRateEl);
+    const row = h(
+      'div',
+      { class: 'conn-row' },
+      h('div', { class: 'conn-source' }, sourceEl, protoEl),
+      targetEl,
+      exitEl,
+      downCell,
+      upCell,
+    );
+    return { el: row, sourceEl, protoEl, targetEl, flagSlot, exitEl, exitNameEl, downTotalEl, downRateEl, downCell, upTotalEl, upRateEl, upCell, state: {} };
+  }
+
+  function updateDashRow(entry, connection) {
     const metadata = connection?.metadata ?? {};
+    const s = entry.state;
     const source = metadata.process || metadata.sourceIP || '未知';
     const network = String(metadata.network || metadata.type || 'tcp').toUpperCase();
     const target = connectionTarget(connection);
     const exit = connectionExit(connection);
-    const exitLabel = displayNameFor(exit);
-    const flagIcon = flagIconElement(exit, { className: 'conn-flag' });
     const rate = connectionRates.get(String(connection.id)) || {
       download: 0,
       upload: 0,
     };
-    const row = h('div', { class: 'conn-row' });
-    row.append(
-      h(
-        'div',
-        { class: 'conn-source' },
-        h('span', { class: 'conn-app', text: source }),
-        h('span', { class: 'conn-proto', text: network }),
-      ),
-      h('div', { class: 'conn-target', title: target, text: target }),
-      h(
-        'div',
-        { class: 'conn-exit', title: (connection?.chains ?? []).join(' → ') || 'DIRECT' },
-        flagIcon,
-        h('span', { class: 'conn-exit-name', text: exitLabel }),
-      ),
-      h(
-        'div',
-        {
-          class: 'conn-mono conn-traffic-cell',
-          title: `累计下载 ${formatBytes(connection?.download)} · 当前速度 ${formatSpeed(rate.download)}`,
-        },
-        h('span', {
-          class: 'conn-traffic-total',
-          text: formatBytes(connection?.download),
-        }),
-        h('span', {
-          class: 'conn-traffic-rate',
-          text: formatSpeed(rate.download),
-        }),
-      ),
-      h(
-        'div',
-        {
-          class: 'conn-mono conn-traffic-cell',
-          title: `累计上传 ${formatBytes(connection?.upload)} · 当前速度 ${formatSpeed(rate.upload)}`,
-        },
-        h('span', {
-          class: 'conn-traffic-total',
-          text: formatBytes(connection?.upload),
-        }),
-        h('span', {
-          class: 'conn-traffic-rate',
-          text: formatSpeed(rate.upload),
-        }),
-      ),
-    );
-    return row;
+    setDashText(entry.sourceEl, source);
+    setDashText(entry.protoEl, network);
+    setDashText(entry.targetEl, target);
+    if (s.target !== target) {
+      entry.targetEl.title = target;
+      s.target = target;
+    }
+    if (s.exit !== exit) {
+      const flag = flagIconElement(exit, { className: 'conn-flag' });
+      entry.flagSlot.replaceChildren(...(flag ? [flag] : []));
+      setDashText(entry.exitNameEl, displayNameFor(exit));
+      entry.exitEl.title = (connection?.chains ?? []).join(' → ') || 'DIRECT';
+      s.exit = exit;
+    }
+    setDashText(entry.downTotalEl, formatBytes(connection?.download));
+    setDashText(entry.downRateEl, formatSpeed(rate.download));
+    setDashText(entry.upTotalEl, formatBytes(connection?.upload));
+    setDashText(entry.upRateEl, formatSpeed(rate.upload));
+    const downTitle = `累计下载 ${formatBytes(connection?.download)} · 当前速度 ${formatSpeed(rate.download)}`;
+    const upTitle = `累计上传 ${formatBytes(connection?.upload)} · 当前速度 ${formatSpeed(rate.upload)}`;
+    if (s.downTitle !== downTitle) {
+      entry.downCell.title = downTitle;
+      s.downTitle = downTitle;
+    }
+    if (s.upTitle !== upTitle) {
+      entry.upCell.title = upTitle;
+      s.upTitle = upTitle;
+    }
   }
 
+  let tabButtons = null;
   function renderTabs() {
     const connections = data.connections ?? [];
     const tcp = connections.filter((connection) => connection?.metadata?.network === 'tcp').length;
     const udp = connections.filter((connection) => connection?.metadata?.network === 'udp').length;
-    const button = (value, label) => h('button', {
-      class: `conn-tab${connectionFilter === value ? ' active' : ''}`,
-      type: 'button',
-      dataset: { connFilter: value },
-      text: label,
-    });
-    refs.connTabs.replaceChildren(
-      button('all', `${formatNumber(connections.length)} 活跃`),
-      button('tcp', `${formatNumber(tcp)} TCP`),
-      button('udp', `${formatNumber(udp)} UDP`),
-      h('span', { class: 'conn-tab-spacer' }),
-      h('button', {
-        class: `conn-tab sort${connectionSort === 'download' ? ' active' : ''}`,
+    if (!tabButtons) {
+      const makeFilter = (value) => h('button', {
         type: 'button',
-        dataset: { connSort: 'download' },
-        text: '↓ 下载',
-      }),
-      h('button', {
-        class: `conn-tab sort${connectionSort === 'upload' ? ' active' : ''}`,
+        dataset: { connFilter: value },
+      });
+      const makeSort = (value) => h('button', {
         type: 'button',
-        dataset: { connSort: 'upload' },
-        text: '↑ 上传',
-      }),
-    );
+        dataset: { connSort: value },
+      });
+      tabButtons = {
+        all: makeFilter('all'),
+        tcp: makeFilter('tcp'),
+        udp: makeFilter('udp'),
+        sortDown: makeSort('download'),
+        sortUp: makeSort('upload'),
+        spacer: h('span', { class: 'conn-tab-spacer' }),
+      };
+      refs.connTabs.replaceChildren(
+        tabButtons.all,
+        tabButtons.tcp,
+        tabButtons.udp,
+        tabButtons.spacer,
+        tabButtons.sortDown,
+        tabButtons.sortUp,
+      );
+    }
+    tabButtons.all.className = `conn-tab${connectionFilter === 'all' ? ' active' : ''}`;
+    tabButtons.tcp.className = `conn-tab${connectionFilter === 'tcp' ? ' active' : ''}`;
+    tabButtons.udp.className = `conn-tab${connectionFilter === 'udp' ? ' active' : ''}`;
+    tabButtons.sortDown.className = `conn-tab sort${connectionSort === 'download' ? ' active' : ''}`;
+    tabButtons.sortUp.className = `conn-tab sort${connectionSort === 'upload' ? ' active' : ''}`;
+    setDashText(tabButtons.all, `${formatNumber(connections.length)} 活跃`);
+    setDashText(tabButtons.tcp, `${formatNumber(tcp)} TCP`);
+    setDashText(tabButtons.udp, `${formatNumber(udp)} UDP`);
+    setDashText(tabButtons.sortDown, '↓ 下载');
+    setDashText(tabButtons.sortUp, '↑ 上传');
   }
 
   function renderConnections() {
@@ -1277,12 +1490,37 @@ export function renderDashboard(container, ctx) {
       );
     }
     if (connections.length === 0) {
-      refs.connRows.replaceChildren(
-        emptyState('connections', '暂无活跃连接', '客户端产生流量后会显示在这里。'),
-      );
+      if (!dashEmptyNode) {
+        dashEmptyNode = emptyState('connections', '暂无活跃连接', '客户端产生流量后会显示在这里。');
+      }
+      if (refs.connRows.firstElementChild !== dashEmptyNode || refs.connRows.childElementCount !== 1) {
+        refs.connRows.replaceChildren(dashEmptyNode);
+      }
       return;
     }
-    refs.connRows.replaceChildren(...connections.map(connectionRow));
+    const activeIds = new Set(connections.map((connection) => String(connection.id)));
+    for (const key of dashRowPool.keys()) {
+      if (!activeIds.has(key)) dashRowPool.delete(key);
+    }
+    const els = connections.map((connection) => {
+      const id = String(connection.id);
+      let entry = dashRowPool.get(id);
+      if (!entry) {
+        entry = createDashRow(connection);
+        dashRowPool.set(id, entry);
+      }
+      updateDashRow(entry, connection);
+      return entry.el;
+    });
+    const currentChildren = [...refs.connRows.children];
+    const sameOrder =
+      currentChildren.length === els.length &&
+      els.every((el, index) => currentChildren[index] === el);
+    if (!sameOrder) {
+      const fragment = document.createDocumentFragment();
+      for (const el of els) fragment.append(el);
+      refs.connRows.replaceChildren(fragment);
+    }
   }
 
   function renderGroups() {
@@ -1324,33 +1562,20 @@ export function renderDashboard(container, ctx) {
     );
   }
 
-  function renderSplitTraffic() {
-    refs.splitTests.replaceChildren(
-      ...SPLIT_TEST_SITES.map((site) => {
-        const group = serviceGroupFor(site);
-        const target = serviceTargetNode(site);
-        const route = !target
-          ? { label: '未匹配', tone: 'unknown' }
-          : ['DIRECT', 'PASS', 'COMPATIBLE'].includes(target.toUpperCase())
-            ? { label: '直连', tone: 'direct' }
-            : { label: '代理', tone: 'proxy' };
-        return h(
-          'div',
-          { class: 'split-test-row' },
-          h('span', { class: `split-test-dot ${route.tone}` }),
-          h('span', { class: 'split-test-site', text: site.name, title: site.host }),
-          h('span', { class: `split-test-category ${site.category.includes('国内') ? 'domestic' : 'foreign'}`, text: site.category }),
-          h('span', { class: 'split-test-group', text: group?.name || '未匹配' }),
-          h('span', { class: `split-test-route ${route.tone}`, text: route.label }),
-          h('span', { class: 'split-test-node', text: target ? displayNameFor(target) : '—', title: target || '' }),
-        );
-      }),
-    );
-    refs.splitMeta.textContent = `固定检测 ${SPLIT_TEST_SITES.length} 个网站 · 依据当前规则组`;
-  }
-
   function groupIsSelectable(group) {
     return group?.type === 'Selector' || Object.prototype.hasOwnProperty.call(group ?? {}, 'fixed');
+  }
+
+  function groupKindLabel(type) {
+    const labels = {
+      Selector: '手动选择',
+      URLTest: '自动测速',
+      Fallback: '故障转移',
+      LoadBalance: '负载均衡',
+      Smart: '智能选择',
+      Relay: '链式代理',
+    };
+    return labels[type] || String(type || '代理组');
   }
 
   function openGroupDrawer(groupName) {
@@ -1358,6 +1583,7 @@ export function renderDashboard(container, ctx) {
     const group = data.proxies[groupName];
     if (!group || !Array.isArray(group.all)) return;
     closeGroupDrawer({ immediate: true });
+    closeServiceDrawer({ immediate: true });
 
     const backdrop = h('div', { class: 'drawer-backdrop' });
     const panel = h('aside', {
@@ -1367,47 +1593,142 @@ export function renderDashboard(container, ctx) {
       'aria-label': `切换 ${group.name}`,
     });
     const closeButton = h('button', {
-      class: 'icon-btn subtle compact',
+      class: 'icon-btn subtle compact drawer-close-btn',
       type: 'button',
       'aria-label': '关闭代理组选择',
       title: '关闭',
-      html: icon('x', 20),
+      html: icon('x', 19),
+    });
+    const subNow = h('div', { class: 'group-drawer-sub' });
+    const searchInput = h('input', {
+      type: 'search',
+      placeholder: '搜索节点',
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    const testButton = h('button', {
+      class: 'group-drawer-test-btn',
+      type: 'button',
+      title: '测试组内节点延迟',
+      'aria-label': '测试组内节点延迟',
+      html: `${icon('activity', 15)}<span>测速</span>`,
     });
     const body = h('div', { class: 'group-drawer-body' });
+    const emptyHint = h('div', {
+      class: 'geo-empty',
+      hidden: true,
+      text: '没有匹配的节点。',
+    });
     const current = () => data.proxies[group.name]?.now || '';
     const selectable = groupIsSelectable(group);
+    const members = [...group.all];
+    const itemMap = new Map();
+    const delayMap = new Map();
+    const testingSet = new Set();
+    let selectingName = null;
+    let testing = false;
+    let alive = true;
 
-    function renderDrawer() {
-      const now = current();
-      body.replaceChildren(
-        ...group.all.map((name) => {
-          const member = data.proxies[name];
-          const selected = now === name;
-          const item = h('button', {
-            class: `group-drawer-item${selected ? ' selected' : ''}${selectable ? '' : ' readonly'}`,
-            type: 'button',
-            dataset: { member: name },
-            disabled: !selectable,
-            title: selectable ? `选择 ${name}` : '该代理组会自动选择节点',
-          });
-          const avatar = Array.isArray(member?.all)
-            ? groupIconElement(member, { size: 18 })
-            : flagIconElement(name, { className: 'group-drawer-flag' }) ||
-              h('span', { class: 'group-drawer-initial', text: initialsFor(name) });
-          item.append(
-            avatar,
-            h(
-              'span',
-              { class: 'group-drawer-info' },
-              h('span', { class: 'group-drawer-name', text: displayNameFor(name), title: name }),
-              h('span', { class: 'group-drawer-type', text: member?.type || (Array.isArray(member?.all) ? '代理组' : '节点') }),
-            ),
-            selected ? h('span', { class: 'group-drawer-check', html: icon('check', 16) }) : null,
-          );
-          return item;
-        }),
+    function createGroupItem(name) {
+      const member = data.proxies[name];
+      const avatarBox = h('span', { class: 'group-drawer-avatar' });
+      if (Array.isArray(member?.all)) {
+        avatarBox.append(groupIconElement(member, { size: 20 }));
+      } else {
+        const flag = flagIconElement(name, { className: 'group-drawer-flag' });
+        avatarBox.append(flag || h('span', { class: 'group-drawer-initial', text: initialsFor(name) }));
+      }
+      const nameEl = h('span', { class: 'group-drawer-name', text: displayNameFor(name), title: name });
+      const typeEl = h('span', {
+        class: 'group-drawer-type',
+        text: member?.type || (Array.isArray(member?.all) ? '代理组' : '节点'),
+      });
+      const delayEl = h('span', { class: 'gd-delay', text: '—' });
+      const checkEl = h('span', { class: 'group-drawer-check hidden-check', html: icon('check', 13) });
+      const item = h(
+        'button',
+        {
+          class: 'group-drawer-item',
+          type: 'button',
+          dataset: { member: name },
+          title: name,
+          disabled: !selectable,
+        },
+        avatarBox,
+        h('span', { class: 'group-drawer-info' }, nameEl, typeEl),
+        h('span', { class: 'group-drawer-side' }, delayEl, checkEl),
       );
+      return { item, delayEl, checkEl, state: {} };
     }
+
+    function syncDelayEl(entry, name) {
+      const s = entry.state;
+      const member = data.proxies[name];
+      if (testingSet.has(name)) {
+        if (s.delayMode !== 'spin') {
+          entry.delayEl.className = 'gd-delay';
+          entry.delayEl.replaceChildren(h('span', { class: 'mini-spinner' }));
+          s.delayMode = 'spin';
+        }
+        return;
+      }
+      const d = delayMap.has(name) ? delayMap.get(name) : lastDelay(member);
+      const value = d == null ? null : Number(d);
+      const text = delayLabel(value);
+      const cls = `gd-delay${value != null ? ' ' + delayTone(value) : ''}`;
+      if (s.delayClass !== cls) {
+        entry.delayEl.className = cls;
+        s.delayClass = cls;
+      }
+      const mode = `txt:${text}`;
+      if (s.delayMode !== mode) {
+        entry.delayEl.textContent = text;
+        s.delayMode = mode;
+      }
+    }
+
+    function applyFilter() {
+      const q = searchInput.value.trim().toLowerCase();
+      let shown = 0;
+      for (const [name, entry] of itemMap) {
+        const member = data.proxies[name];
+        const haystack = `${name} ${displayNameFor(name)} ${member?.type || ''}`.toLowerCase();
+        const match = !q || haystack.includes(q);
+        entry.item.hidden = !match;
+        if (match) shown += 1;
+      }
+      emptyHint.hidden = shown > 0;
+    }
+
+    function sync() {
+      if (!alive) return;
+      const now = current();
+      const subText = now ? `当前：${displayNameFor(now)}` : '当前未选择节点';
+      if (subNow.dataset.raw !== subText) {
+        subNow.textContent = subText;
+        subNow.dataset.raw = subText;
+      }
+      for (const name of members) {
+        const entry = itemMap.get(name);
+        if (!entry) continue;
+        const selected = now === name;
+        const rowClass = `group-drawer-item${selected ? ' selected' : ''}${selectable ? '' : ' readonly'}${selectingName === name ? ' is-selecting' : ''}`;
+        if (entry.item.className !== rowClass) entry.item.className = rowClass;
+        entry.item.disabled = !selectable || selectingName !== null;
+        entry.checkEl.classList.toggle('hidden-check', !selected);
+        syncDelayEl(entry, name);
+      }
+      applyFilter();
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const name of members) {
+      const entry = createGroupItem(name);
+      itemMap.set(name, entry);
+      fragment.append(entry.item);
+    }
+    fragment.append(emptyHint);
+    body.append(fragment);
 
     panel.append(
       h(
@@ -1415,47 +1736,114 @@ export function renderDashboard(container, ctx) {
         { class: 'group-drawer-head' },
         h(
           'div',
-          { class: 'group-drawer-title' },
-          groupIconElement(group, { size: 22 }),
-          h('span', { text: group.name }),
+          { class: 'drawer-heading-box' },
+          h('span', { class: 'drawer-head-icon', html: '' }),
+          h(
+            'span',
+            { class: 'drawer-head-text' },
+            h('span', { class: 'drawer-head-title', text: group.name, title: group.name }),
+            h('span', {
+              class: 'drawer-head-sub',
+              text: `${groupKindLabel(group.type)} · ${group.all.length} 个节点`,
+            }),
+          ),
         ),
         closeButton,
       ),
-      h('div', { class: 'group-drawer-sub', text: selectable ? '选择一个节点作为当前出口' : '该代理组会自动选择节点' }),
+      subNow,
+      h(
+        'div',
+        { class: 'group-drawer-tools' },
+        h('label', { class: 'group-drawer-search' }, h('span', { class: 'group-search-icon', html: icon('search', 14) }), searchInput),
+        testButton,
+      ),
       body,
     );
+    panel.querySelector('.drawer-head-icon').append(groupIconElement(group, { size: 22 }));
 
     const onKey = (event) => {
-      if (event.key === 'Escape') closeGroupDrawer();
+      if (event.key === 'Escape' && groupDrawer?.panel === panel) closeGroupDrawer();
     };
     closeButton.addEventListener('click', () => closeGroupDrawer());
     backdrop.addEventListener('click', () => closeGroupDrawer());
+    searchInput.addEventListener('input', () => {
+      applyFilter();
+    });
+    testButton.addEventListener('click', async () => {
+      if (testing || !alive) return;
+      testing = true;
+      testButton.disabled = true;
+      testButton.innerHTML = `<span class="mini-spinner"></span><span>测速中…</span>`;
+      const url = ctx.testUrl || group.testUrl || DEFAULT_TEST_URL;
+      for (const name of members) testingSet.add(name);
+      sync();
+      await Promise.all(
+        members.map(async (name) => {
+          try {
+            const member = data.proxies[name];
+            if (Array.isArray(member?.all)) {
+              await ctx.api.groupDelay(name, { url, timeout: 5000 });
+            } else {
+              const d = await ctx.api.delay(name, { url, timeout: 5000 });
+              delayMap.set(name, Number.isFinite(d) ? d : 0);
+            }
+          } catch {
+            if (!Array.isArray(data.proxies[name]?.all)) delayMap.set(name, 0);
+          } finally {
+            testingSet.delete(name);
+            if (alive) {
+              const entry = itemMap.get(name);
+              if (entry) syncDelayEl(entry, name);
+            }
+          }
+        }),
+      );
+      testing = false;
+      if (alive) {
+        testButton.disabled = false;
+        testButton.innerHTML = `${icon('activity', 15)}<span>测速</span>`;
+      }
+    });
     body.addEventListener('click', async (event) => {
       const button = event.target.closest('[data-member]');
-      if (!button || !selectable) return;
+      if (!button || !selectable || selectingName || !alive) return;
       const name = button.dataset.member;
       if (current() === name) return;
-      button.disabled = true;
+      selectingName = name;
+      sync();
       try {
         await ctx.api.selectProxy(group.name, name);
+        if (!alive) return;
         group.now = name;
+        recentGroupSelection = { name: group.name, node: name, at: Date.now() };
         renderStatic();
-        renderDrawer();
         toast(`已选择 ${displayNameFor(name)}。`, 'success', { duration: 1600 });
       } catch (error) {
         toast(error?.message || '无法切换节点。', 'error');
-        renderDrawer();
+      } finally {
+        selectingName = null;
+        if (alive) sync();
       }
     });
     document.addEventListener('keydown', onKey);
     document.body.append(backdrop, panel);
     document.body.classList.add('drawer-open');
-    groupDrawer = { backdrop, panel, onKey };
-    renderDrawer();
+    groupDrawer = {
+      backdrop,
+      panel,
+      onKey,
+      sync: () => sync(),
+      dispose: () => {
+        alive = false;
+      },
+    };
+    sync();
     requestAnimationFrame(() => {
-      if (!groupDrawer) return;
-      backdrop.classList.add('open');
-      panel.classList.add('open');
+      requestAnimationFrame(() => {
+        if (!groupDrawer || groupDrawer.panel !== panel) return;
+        backdrop.classList.add('open');
+        panel.classList.add('open');
+      });
     });
     closeButton.focus();
   }
@@ -1464,17 +1852,19 @@ export function renderDashboard(container, ctx) {
     if (!groupDrawer) return;
     const drawer = groupDrawer;
     groupDrawer = null;
+    drawer.dispose?.();
     document.removeEventListener('keydown', drawer.onKey);
-    document.body.classList.remove('drawer-open');
+    if (!serviceDrawer) document.body.classList.remove('drawer-open');
     const remove = () => {
       drawer.backdrop.remove();
       drawer.panel.remove();
     };
-    if (immediate) remove();
-    else {
+    if (immediate) {
+      remove();
+    } else {
       drawer.backdrop.classList.remove('open');
       drawer.panel.classList.remove('open');
-      window.setTimeout(remove, 220);
+      window.setTimeout(remove, 340);
     }
   }
 
@@ -1485,7 +1875,8 @@ export function renderDashboard(container, ctx) {
     renderConfigControls();
     renderMemory();
     renderGroups();
-    renderSplitTraffic();
+    renderServiceDrawer();
+    if (groupDrawer) groupDrawer.sync?.();
   }
 
   function renderConnectionSnapshot(snapshot) {
@@ -1519,7 +1910,6 @@ export function renderDashboard(container, ctx) {
     data.traffic.downTotal = Number(snapshot?.downloadTotal) || data.traffic.downTotal;
     if (!data.memory) data.memory = Number(snapshot?.memory) || 0;
     renderConnections();
-    renderSplitTraffic();
     renderMemory();
     renderTraffic();
   }
@@ -1550,6 +1940,17 @@ export function renderDashboard(container, ctx) {
       }
       if (proxyResult.status === 'fulfilled') {
         data.proxies = proxyResult.value ?? {};
+        if (
+          recentGroupSelection &&
+          Date.now() - recentGroupSelection.at < 5000 &&
+          data.proxies[recentGroupSelection.name] &&
+          data.proxies[recentGroupSelection.name].now !== recentGroupSelection.node
+        ) {
+          data.proxies[recentGroupSelection.name] = {
+            ...data.proxies[recentGroupSelection.name],
+            now: recentGroupSelection.node,
+          };
+        }
         anySuccess = true;
       }
       if (anySuccess) {
@@ -1747,6 +2148,9 @@ export function renderDashboard(container, ctx) {
     });
   }
   refs.ipSource.addEventListener('click', openIpSourceModal);
+  refs.ipRefresh?.addEventListener('click', () => {
+    loadIpInfo({ force: true });
+  });
   refs.ipCopy4.addEventListener('click', (event) => {
     event.stopPropagation();
     copyIpAddress('v4');
@@ -1759,8 +2163,9 @@ export function renderDashboard(container, ctx) {
   renderIpSource();
   renderIpInfo();
   startStreams();
-  loadStatic();
-  loadIpInfo();
+  loadStatic().then(() => {
+    if (!destroyed) loadIpInfo({ force: true });
+  });
 
   return () => {
     destroyed = true;

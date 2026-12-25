@@ -6,7 +6,7 @@ import {
   setLanguage,
   t,
   translateTree,
-} from './i18n.js?v=20261220-18';
+} from './i18n.js?v=20261225-12';
 import {
   apiDisplay,
   isAbortError,
@@ -18,13 +18,13 @@ import {
   openModal,
   setButtonBusy,
   toast,
-} from './ui.js';
-import { renderDashboard } from './views/dashboard.js';
-import { renderProxies } from './views/proxies.js?v=20261220-18';
-import { renderConnections } from './views/connections.js?v=20261220-18';
+} from './ui.js?v=20261225-1';
+import { renderDashboard } from './views/dashboard.js?v=20261225-16';
+import { renderProxies } from './views/proxies.js?v=20261225-12';
+import { renderConnections } from './views/connections.js?v=20261225-2';
 import { renderLogs } from './views/logs.js';
-import { renderRules } from './views/rules.js?v=20261220-18';
-import { renderTools } from './views/tools.js?v=20261220-18';
+import { renderRules } from './views/rules.js?v=20261225-2';
+import { renderTools } from './views/tools.js?v=20261225-6';
 
 const KEYS = {
   api: 'concord.dashboard.api',
@@ -39,7 +39,7 @@ const ROUTES = [
   { id: 'dashboard', label: '仪表盘', icon: 'dashboard', render: renderDashboard },
   { id: 'proxies', label: '代理', icon: 'globe', render: renderProxies },
   { id: 'connections', label: '连接', icon: 'connections', render: renderConnections },
-  { id: 'rules', label: '规则', icon: 'list', render: renderRules },
+  { id: 'rules', label: '规则', icon: 'route', render: renderRules },
   { id: 'logs', label: '日志', icon: 'logs', render: renderLogs },
   { id: 'tools', label: '工具', icon: 'tools', render: renderTools },
 ];
@@ -103,7 +103,7 @@ function shellMarkup() {
     <div class="app-shell" id="app-shell">
       <aside class="sidebar" id="sidebar" aria-label="侧边栏">
         <div class="brand-row">
-          <div class="brand">
+          <div class="sidebar-brand">
             <span class="brand-mark">${brandMark(36)}</span>
             <div class="brand-copy">
               <div class="brand-name">Concord</div>
@@ -203,6 +203,7 @@ function renderNavActive() {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
+  if (els.view?.parentElement) els.view.parentElement.dataset.route = state.route;
 }
 
 function renderSidebarState() {

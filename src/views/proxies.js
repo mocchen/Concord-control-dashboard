@@ -1,7 +1,7 @@
 import { icon } from '../icons.js';
 import { groupIconElement } from '../group-icon.js';
 import { flagIconElement } from '../flag-icon.js';
-import { emptyState, h, setButtonBusy, toast } from '../ui.js';
+import { emptyState, h, setButtonBusy, toast } from '../ui.js?v=20261225-1';
 import {
   DEFAULT_TEST_URL,
   delayLabel,
@@ -104,9 +104,92 @@ export function renderProxies(container, ctx) {
   }
 
   function toggleGroup(name) {
-    if (expanded.has(name)) expanded.delete(name);
-    else expanded.add(name);
-    render();
+    const nextExpanded = !expanded.has(name);
+    if (nextExpanded) expanded.add(name);
+    else expanded.delete(name);
+    const entry = cardPool.get(name);
+    if (entry && entry.el.isConnected) {
+      animateCardToggle(entry, nextExpanded);
+    }
+    syncToggleAllButton();
+  }
+
+  const cardPool = new Map();
+  const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function setCollapseButtonState(entry, isCollapsed) {
+    const btn = entry.el.querySelector('.group-collapse');
+    if (!btn) return;
+    btn.title = isCollapsed ? '展开代理组' : '收起代理组';
+    btn.setAttribute('aria-label', isCollapsed ? '展开代理组' : '收起代理组');
+    btn.setAttribute('aria-expanded', String(!isCollapsed));
+  }
+
+  function applyCollapsedInstant(entry, isCollapsed) {
+    setCollapseButtonState(entry, isCollapsed);
+    if (entry.isCollapsed === isCollapsed) return;
+    if (entry.anim) {
+      entry.animToken += 1;
+      entry.anim.cancel();
+      entry.anim = null;
+    }
+    entry.isCollapsed = isCollapsed;
+    entry.el.classList.toggle('collapsed', isCollapsed);
+    entry.bodyClip.hidden = isCollapsed;
+    entry.bodyClip.style.height = '';
+    entry.bodyClip.style.opacity = '';
+    entry.el.style.contentVisibility = '';
+  }
+
+  function animateCardToggle(entry, toExpanded) {
+    const isCollapsed = !toExpanded;
+    setCollapseButtonState(entry, isCollapsed);
+    const clip = entry.bodyClip;
+    const card = entry.el;
+    if (reduceMotionQuery.matches || typeof clip.animate !== 'function') {
+      applyCollapsedInstant(entry, isCollapsed);
+      return;
+    }
+    const fromH = clip.hidden ? 0 : clip.getBoundingClientRect().height;
+    const fromOpacity = clip.hidden ? 0 : Number(getComputedStyle(clip).opacity) || 1;
+    if (entry.anim) {
+      entry.animToken += 1;
+      entry.anim.cancel();
+      entry.anim = null;
+    }
+    entry.isCollapsed = isCollapsed;
+    card.style.contentVisibility = 'visible';
+    card.classList.toggle('collapsed', isCollapsed);
+    clip.hidden = false;
+    clip.style.height = '';
+    clip.style.opacity = '';
+    const toH = toExpanded ? entry.bodyInner.offsetHeight : 0;
+    if (Math.abs(fromH - toH) < 1) {
+      clip.style.height = '';
+      clip.style.opacity = '';
+      card.style.contentVisibility = '';
+      clip.hidden = isCollapsed;
+      return;
+    }
+    const anim = clip.animate(
+      [
+        { height: `${Math.max(0, Math.round(fromH))}px`, opacity: fromOpacity },
+        { height: `${Math.max(0, Math.round(toH))}px`, opacity: toExpanded ? 1 : 0 },
+      ],
+      { duration: toExpanded ? 300 : 250, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' },
+    );
+    entry.anim = anim;
+    const token = ++entry.animToken;
+    anim.finished
+      .then(() => {
+        if (entry.animToken !== token || destroyed) return;
+        entry.anim = null;
+        clip.style.height = '';
+        clip.style.opacity = '';
+        card.style.contentVisibility = '';
+        clip.hidden = isCollapsed;
+      })
+      .catch(() => {});
   }
 
   function delayOf(name, proxy) {
@@ -142,7 +225,53 @@ export function renderProxies(container, ctx) {
     } else {
       button.append(h('span', { text: value === null ? '测速' : delayLabel(value) }));
     }
+    button.dataset.state = busy ? 'busy' : `v:${value === null ? 'none' : delayLabel(value)}`;
     return button;
+  }
+
+  function syncLatencyButton(button, name) {
+    const busy = testing.has(`node:${name}`);
+    const value = delayOf(name, proxies[name]);
+    const nextClass = `delay-badge ${delayTone(value)}${busy ? ' is-testing' : ''}`;
+    if (button.className !== nextClass) button.className = nextClass;
+    if (button.title !== (busy ? '测速中…' : '测试延迟')) {
+      button.title = busy ? '测速中…' : '测试延迟';
+    }
+    const signature = busy ? 'busy' : `v:${value === null ? 'none' : delayLabel(value)}`;
+    if (button.dataset.state === signature) return;
+    button.dataset.state = signature;
+    button.replaceChildren(
+      busy
+        ? h('span', { class: 'mini-spinner' })
+        : h('span', { text: value === null ? '测速' : delayLabel(value) }),
+    );
+  }
+
+  function updateLatencyButtons(names) {
+    if (destroyed) return;
+    const targets = new Set(names);
+    if (targets.size === 0) return;
+    for (const button of refs.groups.querySelectorAll('[data-test-node]')) {
+      if (targets.has(button.dataset.testNode)) {
+        syncLatencyButton(button, button.dataset.testNode);
+      }
+    }
+  }
+
+  function updateGroupTestButtons(groupNames) {
+    if (destroyed) return;
+    const targets = new Set(groupNames);
+    for (const button of refs.groups.querySelectorAll('[data-test-group]')) {
+      const name = button.dataset.testGroup;
+      if (!targets.has(name)) continue;
+      const busy = testing.has(`group:${name}`);
+      const signature = busy ? 'busy' : 'idle';
+      if (button.dataset.testingState === signature) continue;
+      button.dataset.testingState = signature;
+      button.innerHTML = busy
+        ? '<span class="mini-spinner"></span>'
+        : icon('activity', 16);
+    }
   }
 
   function proxyNode(group, memberName) {
@@ -251,6 +380,64 @@ export function renderProxies(container, ctx) {
     return header;
   }
 
+  function getOrCreateCardEntry(group, members, isCollapsed) {
+    let entry = cardPool.get(group.name);
+    if (!entry) {
+      const el = h('section', { class: 'card proxy-group' });
+      const bodyInner = h('div', { class: 'proxy-members' });
+      const bodyClip = h('div', { class: 'proxy-members-clip' }, bodyInner);
+      el.append(h('div', { class: 'proxy-group-head' }), bodyClip);
+      entry = {
+        el,
+        bodyClip,
+        bodyInner,
+        memberSignature: '',
+        isCollapsed: null,
+        anim: null,
+        animToken: 0,
+      };
+      cardPool.set(group.name, entry);
+    }
+    entry.el.dataset.groupName = group.name;
+    return entry;
+  }
+
+  function fillBodyInner(entry, group, members) {
+    if (members.length === 0) {
+      entry.bodyInner.replaceChildren(
+        h('div', { class: 'proxy-group-empty', text: '该代理组没有节点。' }),
+      );
+    } else {
+      const fragment = document.createDocumentFragment();
+      for (const name of members) fragment.append(proxyNode(group, name));
+      entry.bodyInner.replaceChildren(fragment);
+    }
+    entry.memberSignature = members.join('');
+  }
+
+  function syncMemberSelection(entry, group) {
+    for (const row of entry.bodyInner.querySelectorAll('.proxy-node')) {
+      const memberName = row.dataset.node;
+      const selected = group.now === memberName;
+      if (row.classList.contains('selected') !== selected) {
+        row.classList.toggle('selected', selected);
+        const trailing = row.querySelector('.node-trailing');
+        const check = trailing?.querySelector('.node-check');
+        if (trailing && selected && !check) {
+          trailing.prepend(h('span', { class: 'node-check', html: icon('check', 15) }));
+        } else if (!selected && check) {
+          check.remove();
+        }
+      }
+    }
+  }
+
+  function syncToggleAllButton() {
+    const groups = currentGroups();
+    const anyExpanded = groups.some((group) => expanded.has(group.name));
+    refs.toggleAll.innerHTML = `${icon(anyExpanded ? 'chevronUp' : 'chevronDown', 16)}<span>${anyExpanded ? '全部收起' : '全部展开'}</span>`;
+  }
+
   function render() {
     const groups = currentGroups();
     if (focusGroup && !focusApplied) expanded.add(focusGroup);
@@ -261,6 +448,7 @@ export function renderProxies(container, ctx) {
     let visibleGroups = 0;
     const visibleNodeNames = new Set();
     const cards = [];
+    const visibleGroupNames = new Set();
 
     for (const group of groups) {
       const groupMatches = !q || String(group.name).toLowerCase().includes(q);
@@ -271,30 +459,26 @@ export function renderProxies(container, ctx) {
       });
       if (!groupMatches && members.length === 0) continue;
       visibleGroups += 1;
+      visibleGroupNames.add(group.name);
       for (const name of members) visibleNodeNames.add(name);
       const isCollapsed = !expanded.has(group.name);
-      const card = h('section', {
-        class: `card proxy-group${isCollapsed ? ' collapsed' : ''}`,
-        dataset: { groupName: group.name },
-      });
-      card.append(groupHeader(group, isCollapsed));
-      if (!isCollapsed) {
-        const membersNode = h('div', { class: 'proxy-members' });
-        if (members.length === 0) {
-          membersNode.append(
-            h('div', { class: 'proxy-group-empty', text: '该代理组没有节点。' }),
-          );
-        } else {
-          membersNode.append(...members.map((name) => proxyNode(group, name)));
-        }
-        card.append(membersNode);
+      const entry = getOrCreateCardEntry(group, members, isCollapsed);
+      const head = groupHeader(group, isCollapsed);
+      const oldHead = entry.el.querySelector('.proxy-group-head');
+      if (oldHead) oldHead.replaceWith(head);
+      else entry.el.prepend(head);
+      const memberSignature = members.join('');
+      if (entry.memberSignature !== memberSignature) {
+        fillBodyInner(entry, group, members);
+      } else {
+        syncMemberSelection(entry, group);
       }
-      cards.push(card);
+      applyCollapsedInstant(entry, isCollapsed);
+      cards.push(entry.el);
     }
 
     refs.summary.textContent = `${formatNumber(visibleGroups)} 个代理组 · ${formatNumber(q ? visibleNodeNames.size : totalNodes)} 个节点`;
-    const anyExpanded = groups.some((group) => expanded.has(group.name));
-    refs.toggleAll.innerHTML = `${icon(anyExpanded ? 'chevronUp' : 'chevronDown', 16)}<span>${anyExpanded ? '全部收起' : '全部展开'}</span>`;
+    syncToggleAllButton();
     if (cards.length === 0) {
       refs.groups.replaceChildren(
         emptyState(
@@ -375,16 +559,41 @@ export function renderProxies(container, ctx) {
     const key = `${groupName}:${nodeName}`;
     if (selecting.has(key)) return;
     selecting.add(key);
-    render();
+    for (const entry of cardPool.values()) {
+      for (const row of entry.bodyInner.querySelectorAll('.proxy-node')) {
+        if (row.dataset.group === groupName && row.dataset.node === nodeName) {
+          row.classList.add('is-selecting');
+        }
+      }
+    }
     try {
       await ctx.api.selectProxy(groupName, nodeName);
       group.now = nodeName;
       toast(`已选择 ${nodeName}。`, 'success', { duration: 2200 });
+      for (const [name, entry] of cardPool) {
+        if (name !== groupName || !entry.el.isConnected) continue;
+        const nowSpan = entry.el.querySelector('.group-now');
+        if (!nowSpan) continue;
+        const label = displayNameFor(nodeName);
+        if (nowSpan.lastElementChild?.textContent !== label) {
+          const flag = flagIconElement(nodeName, { className: 'group-flag' });
+          nowSpan.replaceChildren(...[flag, h('span', { text: label })].filter(Boolean));
+        }
+      }
     } catch (error) {
       toast(error?.message || `无法选择 ${nodeName}。`, 'error');
     } finally {
       selecting.delete(key);
-      if (!destroyed) render();
+      if (!destroyed) {
+        for (const [name, entry] of cardPool) {
+          if (proxies[name]) syncMemberSelection(entry, proxies[name]);
+          for (const row of entry.bodyInner.querySelectorAll('.proxy-node.is-selecting')) {
+            if (!selecting.has(`${row.dataset.group}:${row.dataset.node}`)) {
+              row.classList.remove('is-selecting');
+            }
+          }
+        }
+      }
     }
   }
 
@@ -413,34 +622,52 @@ export function renderProxies(container, ctx) {
     if (testing.has(key)) return;
     const group = proxies[groupName];
     const url = testUrlFor(group);
+    const target = proxies[nodeName];
     testing.add(key);
-    render();
+    updateLatencyButtons([nodeName]);
     try {
-      await probeNode(nodeName, url);
+      const updated = await probeNode(nodeName, url);
+      updateLatencyButtons(updated);
     } catch (error) {
       if (!destroyed) {
         if (!isAbortError(error)) {
           toast(error?.message || `测试 ${nodeName} 的延迟失败。`, 'error');
           delays[nodeName] = 0;
         }
+        updateLatencyButtons([nodeName]);
       }
     } finally {
       testing.delete(key);
-      if (!destroyed) render();
+      if (!destroyed) {
+        updateLatencyButtons([nodeName]);
+      }
     }
   }
 
   async function probeNode(nodeName, url) {
     const target = proxies[nodeName];
-    if (!target) return;
+    if (!target) return [nodeName];
     if (Array.isArray(target.all)) {
       const result = await ctx.api.groupDelay(nodeName, { url });
+      const values = [];
       for (const [name, value] of Object.entries(result)) {
         const numeric = Number(value);
-        if (Number.isFinite(numeric)) delays[name] = numeric;
+        if (Number.isFinite(numeric)) {
+          delays[name] = numeric;
+          values.push(numeric);
+        }
       }
+      if (values.length > 0) {
+        const currentDelay = Number(result[target.now]);
+        delays[nodeName] =
+          Number.isFinite(currentDelay) && currentDelay > 0
+            ? currentDelay
+            : Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
+      }
+      return [nodeName, ...Object.keys(result)];
     } else {
       delays[nodeName] = await ctx.api.delay(nodeName, { url });
+      return [nodeName];
     }
   }
 
@@ -458,14 +685,16 @@ export function renderProxies(container, ctx) {
       testing.add(nodeKey);
       nodes.push(name);
     }
-    render();
+    updateGroupTestButtons([groupName]);
+    updateLatencyButtons(nodes);
     let succeeded = 0;
     try {
       await Promise.all(
         nodes.map(async (name) => {
           const nodeKey = `node:${name}`;
+          let updated = [name];
           try {
-            await probeNode(name, url);
+            updated = await probeNode(name, url);
             succeeded += 1;
           } catch (error) {
             if (!isAbortError(error)) {
@@ -473,7 +702,7 @@ export function renderProxies(container, ctx) {
             }
           } finally {
             testing.delete(nodeKey);
-            if (!destroyed) render();
+            updateLatencyButtons(updated);
           }
         }),
       );
@@ -485,7 +714,10 @@ export function renderProxies(container, ctx) {
       return false;
     } finally {
       testing.delete(key);
-      if (!destroyed) render();
+      if (!destroyed) {
+        updateGroupTestButtons([groupName]);
+        updateLatencyButtons(nodes);
+      }
     }
   }
 
@@ -516,21 +748,37 @@ export function renderProxies(container, ctx) {
     }
   }
 
+  let searchTimer = null;
   refs.search.addEventListener('input', () => {
-    query = refs.search.value;
-    render();
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => {
+      searchTimer = null;
+      query = refs.search.value;
+      if (!destroyed) render();
+    }, 120);
   });
   refs.refresh.addEventListener('click', () => loadProxies());
   refs.testAll.addEventListener('click', () => testAll());
   refs.toggleAll.addEventListener('click', () => {
     const groups = currentGroups();
     const anyExpanded = groups.some((group) => expanded.has(group.name));
+    const nextExpanded = !anyExpanded;
     if (anyExpanded) {
       expanded.clear();
     } else {
       for (const group of groups) expanded.add(group.name);
     }
-    render();
+    syncToggleAllButton();
+    let delay = 0;
+    for (const group of groups) {
+      const entry = cardPool.get(group.name);
+      if (entry && entry.el.isConnected && entry.isCollapsed !== !nextExpanded) {
+        window.setTimeout(() => {
+          if (!destroyed) animateCardToggle(entry, nextExpanded);
+        }, delay);
+        delay += 14;
+      }
+    }
   });
 
   refs.groups.addEventListener('click', (event) => {
@@ -580,6 +828,7 @@ export function renderProxies(container, ctx) {
 
   return () => {
     destroyed = true;
+    window.clearTimeout(searchTimer);
     twoColumnQuery.removeEventListener('change', onColumnChange);
     threeColumnQuery.removeEventListener('change', onColumnChange);
   };

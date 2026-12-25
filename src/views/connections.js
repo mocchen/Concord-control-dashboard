@@ -1,6 +1,6 @@
 import { icon } from '../icons.js';
 import { flagIconElement } from '../flag-icon.js';
-import { confirmDialog, emptyState, h, setButtonBusy, toast } from '../ui.js';
+import { confirmDialog, emptyState, h, setButtonBusy, toast } from '../ui.js?v=20261225-1';
 import {
   delay,
   displayNameFor,
@@ -331,29 +331,111 @@ export function renderConnections(container, ctx) {
     return idleSeconds(connection) >= IDLE_THRESHOLD;
   }
 
-  function renderRow(connection) {
+  const rowPool = new Map();
+  let lastRenderedEls = [];
+  let rowsMode = '';
+  const emptyCache = new Map();
+  let moreEl = null;
+  let hostsSignature = '';
+  let renderQueued = false;
+
+  function setText(el, value) {
+    if (!el) return;
+    const str = String(value ?? '');
+    if (el.textContent === str) return;
+    if (el.childNodes.length === 1 && el.firstChild.nodeType === 3) {
+      el.firstChild.nodeValue = str;
+    } else {
+      el.textContent = str;
+    }
+  }
+
+  function getEmptyNode(mode) {
+    if (emptyCache.has(mode)) return emptyCache.get(mode);
+    const node =
+      mode === 'empty'
+        ? emptyState('connections', '暂无活跃连接', '客户端通过核心发送流量时，连接会显示在这里。')
+        : emptyState('search', '没有匹配的连接', '请修改筛选条件或搜索词。');
+    emptyCache.set(mode, node);
+    return node;
+  }
+
+  function createRowEntry(connection) {
+    const flagSlot = h('span', { style: { display: 'contents' } });
+    const exitName = h('span', { class: 'conn-entry-exit-name' });
+    const exitNode = h('span', { class: 'conn-entry-exit' }, flagSlot, exitName);
+    const ruleEl = h('span', { class: 'conn-entry-rule', hidden: true });
+    const durationEl = h('span', { class: 'conn-entry-meta-item' });
+    const sourceMetaEl = h('span', { class: 'conn-entry-meta-item' });
+    const subEl = h('div', { class: 'conn-entry-sub', hidden: true });
+    const badge = h('span', { class: 'conn-entry-badge' });
+    const target = h('div', { class: 'conn-entry-target' });
+    const trafficEl = h('span', { class: 'conn-entry-traffic' });
+    const closeButton = h('button', {
+      class: 'icon-btn subtle compact conn-close',
+      type: 'button',
+      dataset: { closeId: connection.id },
+      title: '关闭连接',
+      'aria-label': `关闭连接 ${connection.id}`,
+      html: icon('x', 16),
+    });
+    const trafficSubEl = h('span', { class: 'conn-entry-traffic-sub' });
+    const idleEl = h('span', { class: 'conn-entry-idle' });
+    const row = h(
+      'div',
+      { class: 'conn-entry' },
+      badge,
+      h(
+        'div',
+        { class: 'conn-entry-main' },
+        target,
+        h('div', { class: 'conn-entry-meta' }, ruleEl, durationEl, exitNode, sourceMetaEl),
+        subEl,
+      ),
+      h(
+        'div',
+        { class: 'conn-entry-side' },
+        h('div', { class: 'conn-entry-side-top' }, trafficEl, closeButton),
+        trafficSubEl,
+        idleEl,
+      ),
+    );
+    return {
+      el: row,
+      badge,
+      target,
+      ruleEl,
+      durationEl,
+      flagSlot,
+      exitNode,
+      exitName,
+      sourceMetaEl,
+      subEl,
+      trafficEl,
+      closeButton,
+      trafficSubEl,
+      idleEl,
+      state: {},
+    };
+  }
+
+  function updateRowEntry(entry, connection) {
     const metadata = connection?.metadata ?? {};
+    const id = String(connection.id);
+    const s = entry.state;
     const source = metadata.process || metadata.sourceIP || '未知';
     const kind = String(metadata.network || metadata.type || 'tcp').toUpperCase();
     const target = targetOf(connection);
     const destination = metadata.destinationIP || '';
     const chains = connection?.chains ?? [];
     const exit = chains[0] || 'DIRECT';
-    const chainLabel = (chains.length > 0 ? chains : ['DIRECT'])
-      .map(displayNameFor)
-      .join(' → ');
-    const flagIcon = flagIconElement(exit, { className: 'conn-flag' });
     const ruleText = ruleOf(connection);
     const sourcePort = metadata.sourcePort ? `:${metadata.sourcePort}` : '';
-    const sourceAddress = metadata.sourceIP
-      ? `${metadata.sourceIP}${sourcePort}`
-      : '';
+    const sourceAddress = metadata.sourceIP ? `${metadata.sourceIP}${sourcePort}` : '';
     const sourceDetail = [sourceAddress, metadata.inboundName]
       .filter(Boolean)
       .join(' · ');
-    const destinationPort = metadata.destinationPort
-      ? `:${metadata.destinationPort}`
-      : '';
+    const destinationPort = metadata.destinationPort ? `:${metadata.destinationPort}` : '';
     const targetDetails = [];
     if (destination && destination !== metadata.host) {
       targetDetails.push(`${destination}${destinationPort}`);
@@ -361,114 +443,105 @@ export function renderConnections(container, ctx) {
     if (metadata.sniffHost && metadata.sniffHost !== metadata.host) {
       targetDetails.push(`SNI ${metadata.sniffHost}`);
     }
-    const closeButton = h('button', {
-      class: 'icon-btn subtle compact conn-close',
-      type: 'button',
-      dataset: { closeId: connection.id },
-      title: '关闭连接',
-      'aria-label': `关闭连接 ${connection.id}`,
-      disabled: closing.has(String(connection.id)),
-      html: closing.has(String(connection.id))
-        ? '<span class="mini-spinner"></span>'
-        : icon('x', 16),
-    });
-
     const totalTraffic =
       (Number(connection?.download) || 0) + (Number(connection?.upload) || 0);
-    const rate = connectionRates.get(String(connection.id));
+    const rate = connectionRates.get(id);
     const idle = idleSeconds(connection);
     const badgeText =
       (String(source).replace(/^www\./i, '').trim()[0] || '?').toUpperCase();
-    const meta = [];
-    if (ruleText && ruleText !== '—') {
-      meta.push(
-        h('span', { class: 'conn-entry-rule', title: ruleText, text: ruleText }),
-      );
+
+    setText(entry.badge, badgeText);
+    if (s.sourceTitle !== source) {
+      entry.badge.title = source;
+      s.sourceTitle = source;
     }
-    meta.push(
-      h('span', {
-        class: 'conn-entry-meta-item',
-        text: durationOf(connection),
-      }),
-    );
-    const exitNode = h('span', {
-      class: 'conn-entry-exit',
-      title: chains.join(' → ') || 'DIRECT',
-    });
-    if (flagIcon) exitNode.append(flagIcon);
-    exitNode.append(
-      h('span', {
-        class: 'conn-entry-exit-name',
-        text: displayNameFor(exit),
-      }),
-    );
-    meta.push(exitNode);
-    meta.push(
-      h('span', {
-        class: 'conn-entry-meta-item',
-        text: `${source} · ${kind}`,
-        title: metadata.processPath || source,
-      }),
-    );
+    setText(entry.target, target);
+    if (s.target !== target) {
+      entry.target.title = target;
+      s.target = target;
+    }
+    const showRule = Boolean(ruleText && ruleText !== '—');
+    entry.ruleEl.hidden = !showRule;
+    if (showRule) {
+      setText(entry.ruleEl, ruleText);
+      if (s.ruleText !== ruleText) {
+        entry.ruleEl.title = ruleText;
+        s.ruleText = ruleText;
+      }
+    }
+    setText(entry.durationEl, durationOf(connection));
+    if (s.exit !== exit) {
+      const flag = flagIconElement(exit, { className: 'conn-flag' });
+      entry.flagSlot.replaceChildren(...(flag ? [flag] : []));
+      setText(entry.exitName, displayNameFor(exit));
+      entry.exitNode.title = chains.join(' → ') || 'DIRECT';
+      s.exit = exit;
+    }
+    setText(entry.sourceMetaEl, `${source} · ${kind}`);
+    const sourcePath = metadata.processPath || source;
+    if (s.sourcePath !== sourcePath) {
+      entry.sourceMetaEl.title = sourcePath;
+      s.sourcePath = sourcePath;
+    }
     const subParts = [];
     if (sourceDetail) subParts.push(sourceDetail);
     if (targetDetails.length > 0) subParts.push(targetDetails.join(' · '));
     const subText = subParts.join(' · ');
-    const row = h('div', { class: 'conn-entry' });
-    row.append(
-      h('span', {
-        class: 'conn-entry-badge',
-        text: badgeText,
-        title: source,
-      }),
-      h(
-        'div',
-        { class: 'conn-entry-main' },
-        h('div', { class: 'conn-entry-target', text: target, title: target }),
-        h('div', { class: 'conn-entry-meta' }, ...meta),
-        subText
-          ? h('div', { class: 'conn-entry-sub', text: subText, title: subText })
-          : null,
-      ),
-      h(
-        'div',
-        { class: 'conn-entry-side' },
-        h(
-          'div',
-          { class: 'conn-entry-side-top' },
-          h('span', {
-            class: 'conn-entry-traffic',
-            text: formatBytes(totalTraffic),
-            title: `下载 ${formatBytes(connection.download)} / 上传 ${formatBytes(connection.upload)}`,
-          }),
-          closeButton,
-        ),
-        h('span', {
-          class: 'conn-entry-traffic-sub',
-          text: `↓ ${formatSpeed(rate?.download || 0)}  ↑ ${formatSpeed(rate?.upload || 0)}`,
-        }),
-        h('span', {
-          class: `conn-entry-idle${idle >= IDLE_THRESHOLD ? ' is-idle' : ''}`,
-          text: formatIdle(idle),
-        }),
-      ),
-    );
-    return row;
+    entry.subEl.hidden = !subText;
+    if (subText) {
+      setText(entry.subEl, subText);
+      if (s.subText !== subText) {
+        entry.subEl.title = subText;
+        s.subText = subText;
+      }
+    }
+    setText(entry.trafficEl, formatBytes(totalTraffic));
+    const trafficTitle = `下载 ${formatBytes(connection?.download)} / 上传 ${formatBytes(connection?.upload)}`;
+    if (s.trafficTitle !== trafficTitle) {
+      entry.trafficEl.title = trafficTitle;
+      s.trafficTitle = trafficTitle;
+    }
+    setText(entry.trafficSubEl, `↓ ${formatSpeed(rate?.download || 0)}  ↑ ${formatSpeed(rate?.upload || 0)}`);
+    setText(entry.idleEl, formatIdle(idle));
+    const idleClass = idle >= IDLE_THRESHOLD ? 'conn-entry-idle is-idle' : 'conn-entry-idle';
+    if (s.idleClass !== idleClass) {
+      entry.idleEl.className = idleClass;
+      s.idleClass = idleClass;
+    }
+    const isClosing = closing.has(id);
+    if (s.closing !== isClosing) {
+      entry.closeButton.disabled = isClosing;
+      entry.closeButton.innerHTML = isClosing
+        ? '<span class="mini-spinner"></span>'
+        : icon('x', 16);
+      s.closing = isClosing;
+    }
   }
 
   function renderHosts() {
     for (const button of refs.hostSort.querySelectorAll('[data-host-sort]')) {
       button.classList.toggle('active', button.dataset.hostSort === hostSort);
     }
-    const entries = hostEntries(connections, hostSort);
+    const entries = hostEntries(connections, hostSort).slice(0, 8);
+    const signature =
+      hostSort +
+      '|' +
+      entries
+        .map(
+          (entry) =>
+            `${entry.host}~${entry.count}~${Math.round(entry.traffic / 128)}~${[...entry.exits.keys()].sort().join(',')}`,
+        )
+        .join('|');
+    if (signature === hostsSignature) return;
+    hostsSignature = signature;
     if (entries.length === 0) {
       refs.hosts.replaceChildren(
         h('div', { class: 'conn-host-empty', text: '暂无连接数据。' }),
       );
       return;
     }
-    refs.hosts.replaceChildren(
-      ...entries.slice(0, 8).map((entry) => {
+    const fragment = document.createDocumentFragment();
+    for (const entry of entries) {
         const exits = [...entry.exits.keys()];
         const exitNode = exits.length === 1 ? exits[0] : '';
         const exitCell = h('span', {
@@ -491,7 +564,7 @@ export function renderConnections(container, ctx) {
         }
         const label = entry.host.replace(/^www\./i, '').trim();
         const badge = (label[0] || '?').toUpperCase();
-        return h(
+        fragment.append(h(
           'div',
           { class: 'conn-host-row' },
           h(
@@ -513,19 +586,19 @@ export function renderConnections(container, ctx) {
             class: 'conn-host-traffic',
             text: formatBytes(entry.traffic),
           }),
-        );
-      }),
-    );
+        ));
+    }
+    refs.hosts.replaceChildren(fragment);
   }
 
   function render() {
-    refs.count.textContent = formatNumber(connections.length);
-    refs.downloadTotal.textContent = formatBytes(downloadTotal);
-    refs.uploadTotal.textContent = formatBytes(uploadTotal);
-    refs.memory.textContent = memory > 0 ? formatBytes(memory) : '—';
-    refs.upRate.textContent = formatSpeed(upRate);
-    refs.downRate.textContent = formatSpeed(downRate);
-    refs.totalTraffic.textContent = formatBytes(uploadTotal + downloadTotal);
+    setText(refs.count, formatNumber(connections.length));
+    setText(refs.downloadTotal, formatBytes(downloadTotal));
+    setText(refs.uploadTotal, formatBytes(uploadTotal));
+    setText(refs.memory, memory > 0 ? formatBytes(memory) : '—');
+    setText(refs.upRate, formatSpeed(upRate));
+    setText(refs.downRate, formatSpeed(downRate));
+    setText(refs.totalTraffic, formatBytes(uploadTotal + downloadTotal));
     const stats = connectionStats(connections);
     refs.directCount.textContent = formatNumber(stats.direct);
     refs.proxyCount.textContent = formatNumber(stats.proxy);
@@ -550,30 +623,81 @@ export function renderConnections(container, ctx) {
       ? `关闭 ${idleCount} 条空闲超过 ${IDLE_THRESHOLD} 秒的连接`
       : `没有超过 ${IDLE_THRESHOLD} 秒未产生流量的连接`;
     const visible = filtered();
-    refs.listMeta.textContent = `显示 ${formatNumber(visible.length)} 条 · 活跃 ${formatNumber(connections.length)} 条`;
+    setText(refs.listMeta, `显示 ${formatNumber(visible.length)} 条 · 活跃 ${formatNumber(connections.length)} 条`);
 
     if (connections.length === 0) {
-      refs.rows.replaceChildren(
-        emptyState(
-          'connections',
-          '暂无活跃连接',
-          '客户端通过核心发送流量时，连接会显示在这里。',
-        ),
-      );
+      if (rowsMode !== 'empty') {
+        refs.rows.replaceChildren(getEmptyNode('empty'));
+        rowsMode = 'empty';
+        lastRenderedEls = [];
+      }
       return;
     }
     if (visible.length === 0) {
-      refs.rows.replaceChildren(
-        emptyState('search', '没有匹配的连接', '请修改筛选条件或搜索词。'),
-      );
+      if (rowsMode !== 'nomatch') {
+        refs.rows.replaceChildren(getEmptyNode('nomatch'));
+        rowsMode = 'nomatch';
+        lastRenderedEls = [];
+      }
       return;
     }
-    refs.rows.replaceChildren(...visible.slice(0, 200).map(renderRow));
-    if (visible.length > 200) {
-      refs.rows.append(
-        h('div', { class: 'conn-more' }, `另有 ${formatNumber(visible.length - 200)} 条未显示`),
-      );
+
+    const slice = visible.slice(0, 200);
+    const activeIds = new Set(connections.map((connection) => String(connection.id)));
+    for (const [id, entry] of rowPool) {
+      if (!activeIds.has(id) && !slice.some((c) => String(c.id) === id)) {
+        entry.el.remove();
+        rowPool.delete(id);
+      }
     }
+    const nextEls = [];
+    for (const connection of slice) {
+      const id = String(connection.id);
+      let entry = rowPool.get(id);
+      if (!entry) {
+        entry = createRowEntry(connection);
+        rowPool.set(id, entry);
+      }
+      updateRowEntry(entry, connection);
+      nextEls.push(entry.el);
+    }
+    if (rowsMode !== 'rows') {
+      rowsMode = 'rows';
+      lastRenderedEls = [];
+    }
+    const moreVisible = visible.length > 200;
+    const expectedCount = nextEls.length + (moreVisible ? 1 : 0);
+    let needsRebuild = refs.rows.childElementCount !== expectedCount || nextEls.length !== lastRenderedEls.length;
+    if (!needsRebuild) {
+      for (let i = 0; i < nextEls.length; i++) {
+        if (refs.rows.children[i] !== nextEls[i]) {
+          needsRebuild = true;
+          break;
+        }
+      }
+    }
+    if (needsRebuild) {
+      const fragment = document.createDocumentFragment();
+      for (const el of nextEls) fragment.append(el);
+      if (moreVisible) {
+        if (!moreEl) moreEl = h('div', { class: 'conn-more' });
+        setText(moreEl, `另有 ${formatNumber(visible.length - 200)} 条未显示`);
+        fragment.append(moreEl);
+      }
+      refs.rows.replaceChildren(fragment);
+    } else if (moreVisible) {
+      setText(moreEl, `另有 ${formatNumber(visible.length - 200)} 条未显示`);
+    }
+    lastRenderedEls = nextEls;
+  }
+
+  function scheduleRender() {
+    if (renderQueued || destroyed) return;
+    renderQueued = true;
+    window.requestAnimationFrame(() => {
+      renderQueued = false;
+      if (!destroyed) render();
+    });
   }
 
   async function closeOne(id) {
@@ -753,7 +877,7 @@ export function renderConnections(container, ctx) {
     downloadTotal = nextDownloadTotal;
     memory = Number(snapshot.memory) || 0;
     failureReported = false;
-    render();
+    scheduleRender();
   }
 
   let socket = null;

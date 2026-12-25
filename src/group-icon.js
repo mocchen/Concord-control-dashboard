@@ -1,5 +1,5 @@
 import { hasIcon, icon } from './icons.js';
-import { h } from './ui.js';
+import { h } from './ui.js?v=20261225-1';
 
 const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|svg|avif|ico)(?:[?#].*)?$/i;
 const ABSOLUTE_IMAGE = /^(?:https?:)?\/\//i;

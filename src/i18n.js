@@ -159,6 +159,17 @@ const DICTIONARY = {
   '在配置文件中添加策略组后即可在这里切换节点。': 'Add proxy groups in the configuration to switch nodes here.',
   '切换 ': 'Switch ',
   '未匹配': 'Unmatched',
+  '刷新中…': 'Refreshing…',
+  '加载失败': 'Failed to load',
+  '分流分类筛选': 'Routing category filter',
+  '正在读取代理组与模式…': 'Loading proxy groups and mode…',
+  '根据当前出站模式和各网站所属策略组的选中节点推算出口方向，用于核对分流配置。':
+    'Estimates exit routing from the current outbound mode and selected proxy-group nodes.',
+  ' 个网站 · 直连 ': ' sites · Direct ',
+  ' · 代理 ': ' · Proxy ',
+  '没有匹配的网站。': 'No matching sites.',
+  '分流信息已刷新。': 'Routing info refreshed.',
+  '无法读取分流信息。': 'Unable to load routing info.',
   '固定检测': 'Fixed check',
   '个网站 · 依据当前规则组': 'websites · based on current proxy groups',
   '关闭代理组选择': 'Close proxy group selector',
@@ -178,6 +189,15 @@ const DICTIONARY = {
 
   // Proxies
   '手动选择': 'Manual',
+  '服务总数': 'Services',
+  '可用': 'Available',
+  ' 项实时连通性': ' live checks',
+  '当前：': 'Current: ',
+  '刷新 IP 信息': 'Refresh IP info',
+  '当前未选择节点': 'No node selected',
+  '搜索节点': 'Search nodes',
+  '测试组内节点延迟': 'Test group latency',
+  '没有匹配的节点。': 'No matching nodes.',
   '默认代理': 'Default proxy',
   '自动测速': 'Auto test',
   '故障转移': 'Fallback',
@@ -428,6 +448,9 @@ const DICTIONARY = {
   '搜索规则、类型或策略': 'Search rules, type, or target',
   '正在加载规则…': 'Loading rules…',
   '全部启用': 'Enable all',
+  '已显示 ': 'Showing ',
+  '加载更多（+': 'Load more (+',
+  '显示全部': 'Show all',
   '规则已禁用。': 'Rule disabled.',
   '规则已启用。': 'Rule enabled.',
   '无法更新规则状态。': 'Unable to update rule state.',
@@ -535,6 +558,8 @@ const SKIP_TEXT_SELECTOR = [
   '.log-payload',
   '.status-ip-value',
   '.status-isp',
+  '.rule-payload',
+  '.provider-name',
 ].join(',');
 
 const SKIP_ATTRIBUTE_SELECTOR = [
@@ -561,6 +586,8 @@ const SKIP_ATTRIBUTE_SELECTOR = [
   '.split-test-group',
   '.log-payload',
   '.status-isp',
+  '.rule-payload',
+  '.provider-name',
 ].join(',');
 
 const TRANSLATED_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt'];
@@ -598,8 +625,6 @@ function translateTextNode(node) {
     }
     return;
   }
-
-  if (skippedText(node)) return;
   const previous = textOriginals.get(node);
   if (!HAN.test(value)) {
     if (previous && value !== previous.translated && value !== previous.source) {
@@ -607,6 +632,7 @@ function translateTextNode(node) {
     }
     return;
   }
+  if (skippedText(node)) return;
   const translated = translate(value);
   if (translated !== value) {
     textOriginals.set(node, { source: value, translated });
@@ -632,19 +658,18 @@ function translateAttribute(element, name) {
     }
     return;
   }
+  if (!HAN.test(value)) {
+    if (originals?.has(name)) {
+      originals.delete(name);
+      if (originals.size === 0) attributeOriginals.delete(element);
+    }
+    return;
+  }
 
   if (skippedAttribute(element)) return;
   if (!originals) {
     originals = new Map();
     attributeOriginals.set(element, originals);
-  }
-  const previous = originals.get(name);
-  if (!HAN.test(value)) {
-    if (previous && value !== previous.translated && value !== previous.source) {
-      originals.delete(name);
-      if (originals.size === 0) attributeOriginals.delete(element);
-    }
-    return;
   }
   const translated = translate(value);
   if (translated !== value) {
@@ -698,6 +723,7 @@ export function initI18n() {
 
   if (observer) return;
   observer = new MutationObserver((mutations) => {
+    if (language !== 'en') return;
     for (const mutation of mutations) {
       if (mutation.type === 'characterData') {
         translateTextNode(mutation.target);

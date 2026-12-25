@@ -92,9 +92,13 @@ export function openModal({
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey);
-    backdrop.remove();
-    document.body.classList.toggle('modal-open', document.querySelectorAll('.modal-backdrop').length > 0);
+    backdrop.classList.add('is-leaving');
+    const activeBackdrops = document.querySelectorAll('.modal-backdrop:not(.is-leaving)').length;
+    document.body.classList.toggle('modal-open', activeBackdrops > 0);
     if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    window.setTimeout(() => {
+      backdrop.remove();
+    }, 170);
     onClose?.();
   };
   const onKey = (event) => {
