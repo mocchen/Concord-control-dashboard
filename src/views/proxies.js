@@ -1,6 +1,6 @@
 import { icon } from '../icons.js';
 import { readCache, fetchShared } from '../page-cache.js';
-import { groupIconElement } from '../group-icon.js';
+import { groupIconElement } from '../group-icon.js?v=2026122608';
 import { flagIconElement } from '../flag-icon.js';
 import { emptyState, h, openModal, setButtonBusy, toast } from '../ui.js?v=20261225-1';
 import {
@@ -56,6 +56,10 @@ export function renderProxies(container, ctx) {
       </label>
       <button class="btn ghost" id="proxy-refresh" type="button">${icon('refresh', 16)}<span>刷新</span></button>
       <button class="btn ghost" id="test-all" type="button">${icon('activity', 16)}<span>全部测速</span></button>
+      <div class="proxy-layout-switch" role="group" aria-label="代理视图模式">
+        <button type="button" data-proxy-layout="tabs" title="标签模式（顶部切换策略组）">${icon('list', 15)}<span>标签</span></button>
+        <button type="button" data-proxy-layout="grid" title="卡片弹窗模式">${icon('dashboard', 15)}<span>卡片</span></button>
+      </div>
     </div>
     <div class="proxy-summary" id="proxy-summary">正在加载代理…</div>
     <div class="proxy-groups" id="proxy-groups">
@@ -66,6 +70,7 @@ export function renderProxies(container, ctx) {
     search: container.querySelector('#proxy-search'),
     refresh: container.querySelector('#proxy-refresh'),
     testAll: container.querySelector('#test-all'),
+    layoutSwitch: container.querySelector('.proxy-layout-switch'),
     summary: container.querySelector('#proxy-summary'),
     groups: container.querySelector('#proxy-groups'),
   };
@@ -80,6 +85,26 @@ export function renderProxies(container, ctx) {
   let query = '';
   let focusApplied = false;
   const delays = sharedProxiesDelays;
+  const LAYOUT_STORAGE_KEY = 'concord.dashboard.proxies.layout';
+  const TAB_STORAGE_KEY = 'concord.dashboard.proxies.activeTab';
+  const DENSITY_STORAGE_KEY = 'concord.dashboard.proxies.density';
+  let layoutMode = 'tabs';
+  try {
+    layoutMode = localStorage.getItem(LAYOUT_STORAGE_KEY) === 'grid' ? 'grid' : 'tabs';
+  } catch {}
+  let density = 'standard';
+  try {
+    const savedDensity = localStorage.getItem(DENSITY_STORAGE_KEY);
+    if (['relaxed', 'standard', 'compact'].includes(savedDensity)) density = savedDensity;
+  } catch {}
+  let activeTabName = '';
+  try {
+    activeTabName = sessionStorage.getItem(TAB_STORAGE_KEY) || '';
+  } catch {}
+  let tabsShell = null;
+  let tabAnim = null;
+  let renderedTabGroup = null;
+  let renderedTabMembersSig = '';
   const testing = new Set();
   const selecting = new Set();
   const unfixing = new Set();
@@ -98,6 +123,7 @@ export function renderProxies(container, ctx) {
 
   twoColumnQuery.addEventListener('change', onColumnChange);
   threeColumnQuery.addEventListener('change', onColumnChange);
+  window.addEventListener('resize', onWindowResizeForStrip);
 
   function currentGroups() {
     return visibleProxyGroups(proxies, mode);
@@ -184,7 +210,8 @@ export function renderProxies(container, ctx) {
 
     const listEl = h('div', { class: 'gp-list' });
     const countLabel = h('div', { class: 'gp-count' });
-    const root = h('div', { class: 'gp-root' }, metaRow, searchBox, countLabel, listEl);
+    const root = h('div', { class: 'gp-root proxy-density-scope' }, metaRow, searchBox, countLabel, listEl);
+    root.dataset.density = density;
 
     let popupQuery = '';
     let searchTimerId = 0;
@@ -291,6 +318,7 @@ export function renderProxies(container, ctx) {
       syncSelection,
       syncDelays,
       syncTestButton,
+      densityEl: root,
     };
     activeGroupPopup = popupObj;
     modal.element.classList.add('group-popup-modal');
@@ -378,6 +406,7 @@ export function renderProxies(container, ctx) {
         : icon('activity', 16);
     }
     activeGroupPopup?.syncTestButton();
+    syncTabsTestButton();
   }
 
   function proxyNode(group, memberName) {
@@ -542,9 +571,420 @@ export function renderProxies(container, ctx) {
     }
   }
 
+  function syncTabsSelection() {
+    if (!tabsShell || layoutMode !== 'tabs') return;
+    const group = proxies[activeTabName];
+    if (!group) return;
+    const nowLabel = group.now ? displayNameFor(group.now) : '—';
+    if (tabsShell.nowName.textContent !== nowLabel) {
+      tabsShell.nowName.textContent = nowLabel;
+      tabsShell.nowName.title = group.now || '';
+      const flag = group.now ? flagIconElement(group.now, { className: 'group-flag' }) : null;
+      const oldFlag = tabsShell.nowWrap.querySelector('.group-flag, .flag-icon');
+      if (flag) {
+        if (oldFlag) oldFlag.replaceWith(flag);
+        else tabsShell.nowWrap.querySelector('.pti-label')?.after(flag);
+      } else if (oldFlag) {
+        oldFlag.remove();
+      }
+    }
+    for (const row of tabsShell.membersEl.querySelectorAll('.proxy-node')) {
+      const name = row.dataset.node;
+      const selected = group.now === name;
+      row.classList.toggle('selected', selected);
+      row.classList.toggle('is-selecting', selecting.has(`${group.name}:${name}`));
+      const trailing = row.querySelector('.node-trailing');
+      const check = trailing?.querySelector('.node-check');
+      if (trailing && selected && !check) {
+        trailing.prepend(h('span', { class: 'node-check', html: icon('check', 15) }));
+      } else if (!selected && check) {
+        check.remove();
+      }
+    }
+  }
+
+  function syncTabsTestButton() {
+    if (!tabsShell) return;
+    const btn = tabsShell.testBtn;
+    if (!btn) return;
+    const groupName = activeTabName;
+    const busy = testing.has(`group:${groupName}`);
+    const sig = busy ? 'busy' : 'idle';
+    if (btn.dataset.state === sig) return;
+    btn.dataset.state = sig;
+    btn.innerHTML = busy
+      ? '<span class="mini-spinner"></span><span>测速中…</span>'
+      : `${icon('activity', 15)}<span>测速</span>`;
+  }
+
+  function onWindowResizeForStrip() {
+    tabsShell?.syncStripArrows();
+  }
+
+  function ensureTabsShell() {
+    if (tabsShell && tabsShell.root.isConnected && refs.groups.contains(tabsShell.root)) return tabsShell;
+    const chipStrip = h('div', { class: 'proxy-tab-strip', role: 'tablist', tabindex: '0' });
+    const leftBtn = h('button', {
+      class: 'proxy-tab-scroll-btn',
+      type: 'button',
+      'aria-label': '向左滚动策略组',
+      title: '向左滚动',
+      html: icon('chevronLeft', 16),
+    });
+    const rightBtn = h('button', {
+      class: 'proxy-tab-scroll-btn',
+      type: 'button',
+      'aria-label': '向右滚动策略组',
+      title: '向右滚动',
+      html: icon('chevronRight', 16),
+    });
+    const stripBar = h('div', { class: 'proxy-tab-strip-bar' }, leftBtn, chipStrip, rightBtn);
+
+    function syncStripArrows() {
+      const overflow = chipStrip.scrollWidth > chipStrip.clientWidth + 4;
+      stripBar.classList.toggle('can-scroll', overflow);
+      const maxScroll = Math.max(0, chipStrip.scrollWidth - chipStrip.clientWidth);
+      leftBtn.disabled = !overflow || chipStrip.scrollLeft <= 2;
+      rightBtn.disabled = !overflow || chipStrip.scrollLeft >= maxScroll - 2;
+    }
+
+    leftBtn.addEventListener('click', () => {
+      chipStrip.scrollBy({ left: -Math.round(chipStrip.clientWidth * 0.72), behavior: 'smooth' });
+    });
+    rightBtn.addEventListener('click', () => {
+      chipStrip.scrollBy({ left: Math.round(chipStrip.clientWidth * 0.72), behavior: 'smooth' });
+    });
+    chipStrip.addEventListener('scroll', () => syncStripArrows(), { passive: true });
+
+    // PC mouse wheel over strip scrolls chips horizontally (hands over to page at ends).
+    chipStrip.addEventListener(
+      'wheel',
+      (e) => {
+        const maxScroll = chipStrip.scrollWidth - chipStrip.clientWidth;
+        if (maxScroll <= 2) return;
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (Math.abs(delta) < 0.5) return;
+        const atLeft = chipStrip.scrollLeft <= 0.5;
+        const atRight = chipStrip.scrollLeft >= maxScroll - 1.5;
+        if ((delta < 0 && atLeft) || (delta > 0 && atRight)) return;
+        e.preventDefault();
+        chipStrip.scrollLeft += delta;
+      },
+      { passive: false },
+    );
+
+    // PC mouse drag-to-scroll without accidental chip clicks.
+    let dragState = null;
+    chipStrip.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      dragState = { startX: e.clientX, startScroll: chipStrip.scrollLeft, dragging: false, pointerId: e.pointerId };
+    });
+    chipStrip.addEventListener('pointermove', (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const dx = e.clientX - dragState.startX;
+      if (!dragState.dragging && Math.abs(dx) > 5) {
+        dragState.dragging = true;
+        chipStrip.classList.add('dragging');
+        try {
+          chipStrip.setPointerCapture(e.pointerId);
+        } catch {}
+      }
+      if (dragState.dragging) {
+        e.preventDefault();
+        chipStrip.scrollLeft = dragState.startScroll - dx;
+      }
+    });
+    const endDrag = (e) => {
+      if (!dragState || (e && e.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
+      const wasDragging = dragState.dragging;
+      dragState = null;
+      chipStrip.classList.remove('dragging');
+      if (wasDragging) {
+        chipStrip._suppressClick = true;
+        window.setTimeout(() => {
+          chipStrip._suppressClick = false;
+        }, 80);
+        try {
+          chipStrip.releasePointerCapture(e.pointerId);
+        } catch {}
+      }
+    };
+    chipStrip.addEventListener('pointerup', endDrag);
+    chipStrip.addEventListener('pointercancel', endDrag);
+    const nowWrap = h('div', { class: 'pti-now' }, h('span', { class: 'pti-label', text: '当前：' }));
+    const nowName = h('span', { class: 'pti-now-name', text: '—' });
+    nowWrap.append(nowName);
+    const testBtn = h('button', { class: 'pti-test-btn', type: 'button', title: '测试当前组延迟' });
+    testBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (activeTabName) testGroup(activeTabName);
+    });
+    const actionsWrap = h('div', { class: 'pti-actions' });
+    const infoBar = h('div', { class: 'proxy-tab-info' }, nowWrap, h('div', { class: 'pti-right' }, actionsWrap, testBtn));
+    const membersEl = h('div', { class: 'proxy-tab-members' });
+    const densitySwitch = h(
+      'div',
+      { class: 'proxy-density-switch', role: 'group', 'aria-label': '节点布局密度' },
+      h('button', { type: 'button', dataset: { proxyDensity: 'relaxed' }, text: '宽松' }),
+      h('button', { type: 'button', dataset: { proxyDensity: 'standard' }, text: '标准' }),
+      h('button', { type: 'button', dataset: { proxyDensity: 'compact' }, text: '紧凑' }),
+    );
+    densitySwitch.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-proxy-density]');
+      if (btn) setDensity(btn.dataset.proxyDensity);
+    });
+    const densityBar = h(
+      'div',
+      { class: 'proxy-density-bar' },
+      h('span', { class: 'proxy-density-label', text: '布局' }),
+      densitySwitch,
+    );
+    const panel = h('div', { class: 'proxy-tab-panel' }, infoBar, membersEl);
+
+    // Touch swipe left/right to switch group tabs (FlClash style).
+    let touchStartX = 0;
+    let touchStartY = 0;
+    panel.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 1) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      },
+      { passive: true },
+    );
+    panel.addEventListener(
+      'touchend',
+      (e) => {
+        if (layoutMode !== 'tabs' || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) >= 52 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          const names = currentGroups().map((g) => g.name);
+          const idx = names.indexOf(activeTabName);
+          if (idx < 0) return;
+          const nextIdx = dx < 0 ? Math.min(names.length - 1, idx + 1) : Math.max(0, idx - 1);
+          if (nextIdx !== idx) selectGroupTab(names[nextIdx], true);
+        }
+      },
+      { passive: true },
+    );
+
+    tabsShell = {
+      root: h('div', { class: 'proxy-tabs-root proxy-density-scope' }, stripBar, densityBar, panel),
+      chipStrip,
+      stripBar,
+      syncStripArrows,
+      densityBar,
+      panel,
+      nowWrap,
+      nowName,
+      testBtn,
+      actionsWrap,
+      membersEl,
+      chipNamesSig: '',
+      infoSig: '',
+    };
+    return tabsShell;
+  }
+
+  function selectGroupTab(groupName, animate = true) {
+    if (!groupName || !proxies[groupName]) return;
+    const names = currentGroups().map((g) => g.name);
+    const oldIdx = names.indexOf(activeTabName);
+    const newIdx = names.indexOf(groupName);
+    activeTabName = groupName;
+    renderedTabGroup = null; // Force info bar & member rows render for the newly selected group.
+    try {
+      sessionStorage.setItem(TAB_STORAGE_KEY, activeTabName);
+    } catch {}
+    renderTabsView();
+
+    const chip = tabsShell.chipStrip.querySelector(`[data-group-tab="${CSS.escape(groupName)}"]`);
+    if (chip) {
+      const targetLeft = chip.offsetLeft - tabsShell.chipStrip.clientWidth / 2 + chip.offsetWidth / 2;
+      tabsShell.chipStrip.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    }
+
+    if (animate && !reduceMotionQuery.matches && typeof tabsShell.panel.animate === 'function') {
+      const dir = newIdx >= 0 && oldIdx >= 0 && newIdx < oldIdx ? -1 : 1;
+      tabAnim?.cancel();
+      tabAnim = tabsShell.panel.animate(
+        [
+          { opacity: 0.3, transform: `translate3d(${dir * 26}px, 0, 0)` },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        ],
+        { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    }
+  }
+
+  function renderTabsView() {
+    for (const btn of refs.layoutSwitch.querySelectorAll('[data-proxy-layout]')) {
+      btn.classList.toggle('active', btn.dataset.proxyLayout === 'tabs');
+    }
+    refs.search.placeholder = '搜索当前组节点';
+    refs.groups.classList.add('is-tabs');
+    const shell = ensureTabsShell();
+    if (shell.root.parentElement !== refs.groups) {
+      refs.groups.replaceChildren(shell.root);
+      renderedTabGroup = null;
+      shell.chipNamesSig = '';
+    }
+
+    const groups = currentGroups();
+    if (groups.length === 0) {
+      shell.chipStrip.replaceChildren();
+      shell.chipNamesSig = '';
+      shell.membersEl.replaceChildren(emptyState('globe', '暂无代理组', '在配置文件中添加 proxy-groups 后即可在这里管理节点。'));
+      refs.summary.textContent = '0 个代理组';
+      return;
+    }
+    if (!groups.some((g) => g.name === activeTabName)) {
+      activeTabName = groups[0].name;
+    }
+    if (focusGroup && !focusApplied && groups.some((g) => g.name === focusGroup)) {
+      focusApplied = true;
+      activeTabName = focusGroup;
+    }
+
+    const namesSig = groups.map((g) => g.name).join('\u0001');
+    if (shell.chipNamesSig !== namesSig) {
+      shell.chipNamesSig = namesSig;
+      const frag = document.createDocumentFragment();
+      for (const g of groups) {
+        frag.append(
+          h(
+            'button',
+            {
+              class: 'proxy-tab-chip',
+              type: 'button',
+              role: 'tab',
+              dataset: { groupTab: g.name },
+            },
+            groupIconElement(g, { size: 20 }),
+            h('span', { class: 'ptc-name', text: g.name, title: g.name }),
+          ),
+        );
+      }
+      shell.chipStrip.replaceChildren(frag);
+    }
+    for (const chip of shell.chipStrip.querySelectorAll('.proxy-tab-chip')) {
+      const active = chip.dataset.groupTab === activeTabName;
+      chip.classList.toggle('active', active);
+      chip.setAttribute('aria-selected', String(active));
+    }
+    requestAnimationFrame(() => shell.syncStripArrows());
+
+    const group = groups.find((g) => g.name === activeTabName);
+    const q = query.trim().toLowerCase();
+    const allMembers = Array.isArray(group.all) ? group.all : [];
+    const members = allMembers.filter((name) => {
+      if (!q) return true;
+      const type = String(proxies[name]?.type || '').toLowerCase();
+      return String(name).toLowerCase().includes(q) || type.includes(q);
+    });
+    refs.summary.textContent = `${formatNumber(groups.length)} 个代理组 · 当前「${group.name}」${formatNumber(members.length)} / ${allMembers.length} 个节点`;
+
+    const infoSig = `${group.name}|${group.type}|${group.now}|${group.fixed ? 1 : 0}|${unfixing.has(group.name) ? 1 : 0}`;
+    if (shell.infoSig !== infoSig) {
+      shell.infoSig = infoSig;
+      // Rebuild now label & flag cleanly.
+      const flag = group.now ? flagIconElement(group.now, { className: 'group-flag' }) : null;
+      shell.nowWrap.replaceChildren(h('span', { class: 'pti-label', text: '当前：' }));
+      if (flag) shell.nowWrap.append(flag);
+      shell.nowName = h('span', { class: 'pti-now-name', text: group.now ? displayNameFor(group.now) : '—', title: group.now || '' });
+      shell.nowWrap.append(shell.nowName);
+      shell.actionsWrap.replaceChildren(
+        ...(group.fixed
+          ? [h('button', {
+              class: 'icon-btn subtle compact',
+              type: 'button',
+              dataset: { unfixGroup: group.name },
+              title: '取消固定',
+              'aria-label': `取消固定：${group.name}`,
+              html: icon('x', 15),
+            })]
+          : []),
+      );
+    }
+
+    const memSig = `${group.name}|${members.join('\u0001')}`;
+    if (renderedTabGroup !== group.name || renderedTabMembersSig !== memSig || shell.membersEl.childElementCount === 0) {
+      renderedTabGroup = group.name;
+      renderedTabMembersSig = memSig;
+      if (members.length === 0) {
+        shell.membersEl.replaceChildren(h('div', { class: 'geo-empty gp-empty', text: '没有匹配的节点' }));
+      } else {
+        const frag = document.createDocumentFragment();
+        for (const name of members) frag.append(proxyNode(group, name));
+        shell.membersEl.replaceChildren(frag);
+      }
+    }
+    syncDensityUi();
+    syncTabsSelection();
+    updateLatencyButtons(members);
+    syncTabsTestButton();
+  }
+
+  function setDensity(value) {
+    density = ['relaxed', 'standard', 'compact'].includes(value) ? value : 'standard';
+    try {
+      localStorage.setItem(DENSITY_STORAGE_KEY, density);
+    } catch {}
+    syncDensityUi();
+  }
+
+  function syncDensityUi() {
+    if (tabsShell) {
+      tabsShell.root.dataset.density = density;
+      for (const btn of tabsShell.densityBar.querySelectorAll('[data-proxy-density]')) {
+        const active = btn.dataset.proxyDensity === density;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
+    }
+    if (activeGroupPopup?.densityEl) {
+      activeGroupPopup.densityEl.dataset.density = density;
+    }
+  }
+
+  function setLayoutMode(nextMode) {
+    const target = nextMode === 'grid' ? 'grid' : 'tabs';
+    layoutMode = target;
+    try {
+      localStorage.setItem(LAYOUT_STORAGE_KEY, target);
+    } catch {}
+    if (activeGroupPopup) {
+      activeGroupPopup.close();
+      activeGroupPopup = null;
+    }
+    for (const btn of refs.layoutSwitch.querySelectorAll('[data-proxy-layout]')) {
+      btn.classList.toggle('active', btn.dataset.proxyLayout === target);
+    }
+    refs.search.placeholder = target === 'tabs' ? '搜索当前组节点' : '搜索代理组和节点';
+    if (target === 'tabs') {
+      delete refs.groups.dataset.layoutKey;
+    } else {
+      tabAnim?.cancel();
+      tabAnim = null;
+    }
+    render();
+  }
+
   function syncToggleAllButton() {}
 
   function render() {
+    if (layoutMode === 'tabs') {
+      renderTabsView();
+      return;
+    }
+    refs.groups.classList.remove('is-tabs');
+    for (const btn of refs.layoutSwitch.querySelectorAll('[data-proxy-layout]')) {
+      btn.classList.toggle('active', btn.dataset.proxyLayout === layoutMode);
+    }
+    refs.search.placeholder = '搜索代理组和节点';
     const groups = currentGroups();
     if (focusGroup && !focusApplied && proxies[focusGroup]) {
       focusApplied = true;
@@ -673,6 +1113,7 @@ export function renderProxies(container, ctx) {
     if (selecting.has(key)) return;
     selecting.add(key);
     activeGroupPopup?.syncSelection();
+    if (layoutMode === 'tabs') syncTabsSelection();
     for (const entry of cardPool.values()) {
       for (const row of entry.bodyInner.querySelectorAll('.proxy-node')) {
         if (row.dataset.group === groupName && row.dataset.node === nodeName) {
@@ -695,6 +1136,7 @@ export function renderProxies(container, ctx) {
         }
       }
       activeGroupPopup?.syncSelection();
+      if (layoutMode === 'tabs') syncTabsSelection();
     } catch (error) {
       toast(error?.message || `无法选择 ${nodeName}。`, 'error');
     } finally {
@@ -709,6 +1151,7 @@ export function renderProxies(container, ctx) {
           }
         }
         activeGroupPopup?.syncSelection();
+        if (layoutMode === 'tabs') syncTabsSelection();
       }
     }
   }
@@ -873,6 +1316,10 @@ export function renderProxies(container, ctx) {
       if (!destroyed) render();
     }, 120);
   });
+  refs.layoutSwitch.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-proxy-layout]');
+    if (btn && btn.dataset.proxyLayout !== layoutMode) setLayoutMode(btn.dataset.proxyLayout);
+  });
   refs.refresh.addEventListener('click', () => loadProxies());
   refs.testAll.addEventListener('click', () => testAll());
 
@@ -896,6 +1343,18 @@ export function renderProxies(container, ctx) {
       unfixGroup(unfixButton.dataset.unfixGroup);
       return;
     }
+    const tabChip = event.target.closest('[data-group-tab]');
+    if (tabChip) {
+      event.stopPropagation();
+      if (tabsShell?.chipStrip?._suppressClick) return;
+      if (tabChip.dataset.groupTab !== activeTabName) selectGroupTab(tabChip.dataset.groupTab, true);
+      return;
+    }
+    if (layoutMode === 'tabs') {
+      const tabRow = event.target.closest('.proxy-node');
+      if (tabRow) matchNode(tabRow.dataset.group, tabRow.dataset.node);
+      return;
+    }
     const collapseButton = event.target.closest('[data-collapse]');
     if (collapseButton) {
       event.stopPropagation();
@@ -910,6 +1369,18 @@ export function renderProxies(container, ctx) {
   });
 
   refs.groups.addEventListener('keydown', (event) => {
+    const chip = event.target.closest('[data-group-tab]');
+    if (chip && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      event.preventDefault();
+      const names = currentGroups().map((g) => g.name);
+      const idx = names.indexOf(chip.dataset.groupTab);
+      if (idx < 0) return;
+      const nextIdx = event.key === 'ArrowRight' ? Math.min(names.length - 1, idx + 1) : Math.max(0, idx - 1);
+      const nextName = names[nextIdx];
+      if (nextName && nextName !== activeTabName) selectGroupTab(nextName, true);
+      tabsShell?.chipStrip.querySelector(`[data-group-tab="${CSS.escape(nextName)}"]`)?.focus();
+      return;
+    }
     if (event.key !== 'Enter' && event.key !== ' ') return;
     const node = event.target.closest('.proxy-node[role="button"]');
     if (!node || event.target !== node) return;
@@ -929,6 +1400,7 @@ export function renderProxies(container, ctx) {
     activeGroupPopup?.close();
     activeGroupPopup = null;
     window.clearTimeout(searchTimer);
+    window.removeEventListener('resize', onWindowResizeForStrip);
     twoColumnQuery.removeEventListener('change', onColumnChange);
     threeColumnQuery.removeEventListener('change', onColumnChange);
   };

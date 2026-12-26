@@ -1,5 +1,6 @@
 import { icon } from '../icons.js';
 import { readCache, fetchShared } from '../page-cache.js';
+import { renderRules } from './rules.js?v=2026122559';
 import {
   confirmDialog,
   h,
@@ -132,7 +133,7 @@ export function primeToolsProvidersCache(proxy, rules) {
 export function renderTools(container, ctx) {
   container.innerHTML = `
     <div class="tools-grid">
-      <section class="card tool-card">
+      <section class="card tool-card" id="tool-card-connection">
         <div class="card-header">
           <div class="card-label">${icon('globe', 16)} 连接</div>
           <button class="text-btn" type="button" id="tool-change-connection">修改 ${icon('chevronRight', 14)}</button>
@@ -145,7 +146,7 @@ export function renderTools(container, ctx) {
         </div>
       </section>
 
-      <section class="card tool-card">
+      <section class="card tool-card" id="tool-card-appearance">
         <div class="card-header">
           <div class="card-label">${icon('sun', 16)} 外观</div>
           <span class="tool-sub" id="tool-theme-label">跟随系统</span>
@@ -164,7 +165,7 @@ export function renderTools(container, ctx) {
         <p class="tool-hint">面板默认跟随设备外观。浅色使用蓝色强调色，深色采用黑白蓝配色。</p>
       </section>
 
-      <section class="card tool-card tool-geo-card">
+      <section class="card tool-card tool-geo-card" id="tool-card-geo">
         <div class="card-header">
           <div class="card-label">${icon('layers', 16)} Geo 资源</div>
           <button class="btn ghost tool-card-btn" id="tool-geo-update" type="button">${icon('refresh', 14)}<span>更新全部</span></button>
@@ -179,7 +180,7 @@ export function renderTools(container, ctx) {
         <p class="tool-hint">Geo 数据库由核心下载并加载。更新会重新下载 geox-url 配置的资源并触发配置重载。</p>
       </section>
 
-      <section class="card tool-card tool-test-card">
+      <section class="card tool-card tool-test-card" id="tool-card-testurl">
         <div class="card-header">
           <div class="card-label">${icon('activity', 16)} 测速设置</div>
           <span class="tool-chip" id="tool-test-url-state">默认</span>
@@ -197,7 +198,7 @@ export function renderTools(container, ctx) {
         <p class="tool-hint">留空使用默认链接 ${DEFAULT_TEST_URL}。自定义后，代理页测速和“测试全部代理组”都会使用该链接。</p>
       </section>
 
-      <section class="card tool-card tool-dns-card">
+      <section class="card tool-card tool-dns-card" id="tool-card-dns">
         <div class="card-header">
           <div class="card-label">${icon('search', 16)} DNS 查询</div>
         </div>
@@ -281,14 +282,14 @@ export function renderTools(container, ctx) {
         <p class="tool-hint">提供者由核心从订阅或远程规则源加载。手动更新会重新下载；健康检查会触发核心重新测速。</p>
       </section>
 
-      <section class="card tool-card tool-actions-card">
+      <section class="card tool-card tool-actions-card" id="tool-card-actions">
         <div class="card-header">
           <div class="card-label">${icon('bolt', 16)} 快捷操作</div>
         </div>
         <div class="action-list" id="tool-actions"></div>
       </section>
 
-      <section class="card tool-card">
+      <section class="card tool-card" id="tool-card-about">
         <div class="card-header">
           <div class="card-label">${icon('info', 16)} 关于</div>
         </div>
@@ -1143,7 +1144,185 @@ export function renderTools(container, ctx) {
     }
   })();
 
+  // Reorganize Tools into grouped menu list + dedicated detail sub-views (preserving bound card DOM).
+  const MENU_GROUPS = [
+    {
+      title: '规则与网络',
+      items: [
+        { key: 'rules', title: '规则列表', icon: 'route', desc: '查看与搜索分流规则，启用或禁用规则' },
+        { key: 'split', title: '网站分流检测', icon: 'globe', desc: '核对国内外与 AI 网站的出口方向' },
+        { key: 'dns', title: 'DNS 查询', icon: 'search', desc: '查询域名 A、AAAA、CNAME 等记录解析' },
+      ],
+    },
+    {
+      title: '核心与资源',
+      items: [
+        { key: 'geo', title: 'Geo 资源更新', icon: 'layers', desc: 'GeoIP 与 GeoSite 数据库更新管理' },
+        { key: 'providers', title: '提供者管理', icon: 'download', desc: '代理提供者与规则提供者的更新与测速' },
+        { key: 'actions', title: '快捷操作', icon: 'bolt', desc: '全局测速、连接清理与缓存维护' },
+      ],
+    },
+    {
+      title: '系统与外观',
+      items: [
+        { key: 'appearance', title: '外观与测速设置', icon: 'sun', desc: '切换主题模式与自定义延迟测速链接' },
+        { key: 'connection', title: '核心连接', icon: 'wifi', desc: '管理 API 地址、密钥与连接状态' },
+        { key: 'about', title: '关于面板', icon: 'info', desc: '项目版本信息、参考链接与面板说明' },
+      ],
+    },
+  ];
+
+  const DETAIL_MAP = {
+    rules: { title: '规则列表', selectors: [] },
+    split: { title: '网站分流检测', selectors: ['#tool-split'] },
+    dns: { title: 'DNS 查询', selectors: ['#tool-card-dns'] },
+    geo: { title: 'Geo 资源更新', selectors: ['#tool-card-geo'] },
+    providers: { title: '提供者管理', selectors: ['#tool-providers'] },
+    actions: { title: '快捷操作', selectors: ['#tool-card-actions'] },
+    appearance: { title: '外观与测速设置', selectors: ['#tool-card-appearance', '#tool-card-testurl'] },
+    connection: { title: '核心连接', selectors: ['#tool-card-connection'] },
+    about: { title: '关于面板', selectors: ['#tool-card-about'] },
+  };
+  const VALID_MENU_TOOLS = new Set(Object.keys(DETAIL_MAP));
+
+  const menuHome = h('div', { class: 'tools-menu-home' });
+  for (const group of MENU_GROUPS) {
+    const rows = group.items.map((item) =>
+      h(
+        'button',
+        { class: 'tools-menu-row', type: 'button', dataset: { toolsMenu: item.key } },
+        h('span', { class: 'tools-menu-icon', html: icon(item.icon, 20) }),
+        h(
+          'span',
+          { class: 'tools-menu-copy' },
+          h('span', { class: 'tools-menu-title', text: item.title }),
+          h('span', { class: 'tools-menu-desc', text: item.desc }),
+        ),
+        h('span', { class: 'tools-menu-value', dataset: { menuValue: item.key }, text: '' }),
+        h('span', { class: 'tools-menu-chevron', html: icon('chevronRight', 17) }),
+      ),
+    );
+    menuHome.append(
+      h(
+        'section',
+        { class: 'tools-menu-group card' },
+        h('div', { class: 'tools-menu-group-title', text: group.title }),
+        h('div', { class: 'tools-menu-list' }, ...rows),
+      ),
+    );
+  }
+
+  const detailViews = new Map();
+  let rulesHost = null;
+  let rulesCleanup = null;
+
+  for (const [key, def] of Object.entries(DETAIL_MAP)) {
+    const body = h('div', { class: 'tools-detail-body' });
+    for (const sel of def.selectors) {
+      const cardEl = container.querySelector(sel);
+      if (cardEl) body.append(cardEl);
+    }
+    if (key === 'rules') {
+      rulesHost = h('div', { class: 'tools-rules-host' });
+      body.append(rulesHost);
+    }
+    const backBtn = h('button', {
+      class: 'tools-back-btn',
+      type: 'button',
+      html: `${icon('chevronLeft', 16)}<span>返回工具</span>`,
+    });
+    backBtn.addEventListener('click', () => openToolMenu(null));
+    const view = h(
+      'div',
+      { class: 'tools-detail', dataset: { toolsDetail: key }, hidden: 'hidden' },
+      h(
+        'div',
+        { class: 'tools-detail-bar' },
+        backBtn,
+        h(
+          'span',
+          { class: 'tools-breadcrumb' },
+          h('span', { class: 'tools-crumb-root', text: '工具 / ' }),
+          h('strong', { text: def.title }),
+        ),
+      ),
+      body,
+    );
+    view.hidden = true;
+    detailViews.set(key, view);
+  }
+
+  // Remove now-empty original tools-grid wrapper after moving all section cards.
+  const originalGrid = container.querySelector('.tools-grid');
+  originalGrid?.remove();
+  container.append(menuHome, ...detailViews.values());
+
+  let activeToolKey = null;
+
+  function syncMenuMeta() {
+    const themeMeta = menuHome.querySelector('[data-menu-value="appearance"]');
+    if (themeMeta) themeMeta.textContent = refs.themeLabel.textContent || '';
+    const connMeta = menuHome.querySelector('[data-menu-value="connection"]');
+    if (connMeta) connMeta.textContent = apiDisplay(ctx.apiBase);
+  }
+
+  function currentToolFromHash() {
+    const hash = location.hash || '';
+    const path = hash.replace(/^#\/?/, '').split('?')[0];
+    if (path !== 'tools') return null;
+    const tool = new URLSearchParams(hash.split('?')[1] || '').get('tool');
+    return VALID_MENU_TOOLS.has(tool) ? tool : null;
+  }
+
+  function applyToolView(toolKey) {
+    const next = VALID_MENU_TOOLS.has(toolKey) ? toolKey : null;
+    if (activeToolKey === 'rules' && next !== 'rules') {
+      rulesCleanup?.();
+      rulesCleanup = null;
+      if (rulesHost) rulesHost.replaceChildren();
+    }
+    activeToolKey = next;
+    menuHome.hidden = next !== null;
+    for (const [key, el] of detailViews) el.hidden = key !== next;
+    if (next === 'rules' && !rulesCleanup && rulesHost && !destroyed) {
+      rulesCleanup = renderRules(rulesHost, ctx) || null;
+    }
+    syncMenuMeta();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function openToolMenu(toolKey, replace = false) {
+    const valid = VALID_MENU_TOOLS.has(toolKey) ? toolKey : null;
+    const targetHash = valid ? `#/tools?tool=${valid}` : '#/tools';
+    if (location.hash === targetHash) {
+      applyToolView(valid);
+      return;
+    }
+    if (replace) history.replaceState(null, '', targetHash);
+    else history.pushState(null, '', targetHash);
+    applyToolView(valid);
+  }
+
+  function onToolsHashChange() {
+    const path = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
+    if (path !== 'tools' || destroyed) return;
+    applyToolView(currentToolFromHash());
+  }
+
+  menuHome.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-tools-menu]');
+    if (btn) openToolMenu(btn.dataset.toolsMenu);
+  });
+  window.addEventListener('hashchange', onToolsHashChange);
+  window.addEventListener('popstate', onToolsHashChange);
+
+  applyToolView(currentToolFromHash());
+
   return () => {
     destroyed = true;
+    window.removeEventListener('hashchange', onToolsHashChange);
+    window.removeEventListener('popstate', onToolsHashChange);
+    rulesCleanup?.();
+    rulesCleanup = null;
   };
 }

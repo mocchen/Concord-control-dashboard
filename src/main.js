@@ -19,13 +19,13 @@ import {
   setButtonBusy,
   toast,
 } from './ui.js?v=20261225-1';
-import { renderDashboard } from './views/dashboard.js?v=2026122574';
-import { renderProxies } from './views/proxies.js?v=2026122598';
+import { renderDashboard } from './views/dashboard.js?v=2026122608';
+import { renderProxies } from './views/proxies.js?v=2026122609';
 import { renderGlobe, primeGlobeCache } from './views/globe.js?v=2026122587';
 import { renderConnections, primeConnectionsCache } from './views/connections.js?v=2026122573';
 import { renderLogs } from './views/logs.js?v=2026122569';
-import { renderRules, primeRulesCache } from './views/rules.js?v=2026122559';
-import { renderTools, primeToolsSplitCache, primeToolsProvidersCache } from './views/tools.js?v=2026122572';
+import { primeRulesCache } from './views/rules.js?v=2026122559';
+import { renderTools, primeToolsSplitCache, primeToolsProvidersCache } from './views/tools.js?v=2026122602';
 
 const KEYS = {
   api: 'concord.dashboard.api',
@@ -41,7 +41,6 @@ const ROUTES = [
   { id: 'proxies', label: '代理', icon: 'globe', render: renderProxies },
   { id: 'globe', label: '地球', icon: 'orbit', render: renderGlobe },
   { id: 'connections', label: '连接', icon: 'connections', render: renderConnections },
-  { id: 'rules', label: '规则', icon: 'route', render: renderRules },
   { id: 'logs', label: '日志', icon: 'logs', render: renderLogs },
   { id: 'tools', label: '工具', icon: 'tools', render: renderTools },
 ];
@@ -78,10 +77,15 @@ const els = {};
 function readRoute() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path] = raw.split('?');
+  if (path === 'rules') {
+    history.replaceState(null, '', '#/tools?tool=rules');
+    return routeById('tools');
+  }
   return ROUTES.find((route) => route.id === path) ?? ROUTES[0];
 }
 
 function routeById(id) {
+  if (id === 'rules') return ROUTES.find((route) => route.id === 'tools');
   return ROUTES.find((route) => route.id === id) ?? ROUTES[0];
 }
 
@@ -332,8 +336,21 @@ function setOnline(value) {
 }
 
 function navigate(id) {
+  if (id === 'rules') {
+    const target = '#/tools?tool=rules';
+    if (location.hash === target && state.route === 'tools') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    location.hash = target;
+    onHashChange();
+    return;
+  }
   const route = routeById(id);
   if (route.id === state.route) {
+    if (route.id === 'tools' && location.hash !== '#/tools') {
+      location.hash = '#/tools';
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }

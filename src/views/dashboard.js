@@ -1,6 +1,6 @@
 import { brandIcon, icon } from '../icons.js';
 import { readCache, writeCache } from '../page-cache.js';
-import { groupIconElement } from '../group-icon.js';
+import { groupIconElement } from '../group-icon.js?v=2026122608';
 import { flagIconElement } from '../flag-icon.js';
 import { emptyState, h, openModal, toast } from '../ui.js?v=20261225-1';
 import {
@@ -1569,43 +1569,94 @@ export function renderDashboard(container, ctx) {
     }
   }
 
+  const dashGroupRowPool = new Map();
+  let dashGroupEmptyNode = null;
+
+  function createDashGroupRow(group) {
+    const row = h('button', {
+      class: 'group-row',
+      type: 'button',
+      dataset: { groupSelect: group.name },
+    });
+    row.append(
+      groupIconElement(group, { size: 18 }),
+      h(
+        'span',
+        { class: 'group-info' },
+        h('span', { class: 'group-name', text: group.name, 'data-i18n-skip': 'true' }),
+        h('span', { class: 'group-now' }),
+      ),
+      h('span', { class: 'group-chevron', html: icon('chevronRight', 16) }),
+    );
+    row.dataset.iconSig = String(group.icon || '');
+    return row;
+  }
+
+  function updateDashGroupRow(row, group) {
+    const iconSig = String(group.icon || '');
+    if (row.dataset.iconSig !== iconSig) {
+      row.dataset.iconSig = iconSig;
+      row.querySelector('.group-avatar')?.replaceWith(groupIconElement(group, { size: 18 }));
+    }
+    const nameEl = row.querySelector('.group-name');
+    if (nameEl && nameEl.textContent !== group.name) nameEl.textContent = group.name;
+    const nowKey = String(group.now || '');
+    if (row.dataset.nowSig !== nowKey) {
+      row.dataset.nowSig = nowKey;
+      const now = group.now || '—';
+      const nowLabel = group.now ? displayNameFor(group.now) : now;
+      const nowEl = row.querySelector('.group-now');
+      if (nowEl) {
+        nowEl.replaceChildren(
+          ...[
+            group.now ? flagIconElement(now, { className: 'group-flag' }) : null,
+            h('span', { text: nowLabel }),
+          ].filter(Boolean),
+        );
+      }
+    }
+    const title = `切换 ${group.name}`;
+    if (row.title !== title) row.title = title;
+  }
+
   function renderGroups() {
     const groups = visibleGroups(data.proxies, data.configs?.mode);
     refs.groupCount.textContent = formatNumber(groups.length);
     if (groups.length === 0) {
-      refs.groups.replaceChildren(
-        emptyState('layers', '暂无代理组', '在配置文件中添加策略组后即可在这里切换节点。'),
-      );
+      if (!dashGroupEmptyNode) {
+        dashGroupEmptyNode = emptyState(
+          'layers',
+          '暂无代理组',
+          '在配置文件中添加策略组后即可在这里切换节点。',
+        );
+      }
+      if (refs.groups.childElementCount !== 1 || refs.groups.firstElementChild !== dashGroupEmptyNode) {
+        refs.groups.replaceChildren(dashGroupEmptyNode);
+      }
       return;
     }
-    refs.groups.replaceChildren(
-      ...groups.map((group) => {
-        const now = group.now || '—';
-        const nowLabel = group.now ? displayNameFor(group.now) : now;
-        const row = h('button', {
-          class: 'group-row',
-          type: 'button',
-          dataset: { groupSelect: group.name },
-          title: `切换 ${group.name}`,
-        });
-        row.append(
-          groupIconElement(group, { size: 18 }),
-          h(
-            'span',
-            { class: 'group-info' },
-            h('span', { class: 'group-name', text: group.name }),
-            h(
-              'span',
-              { class: 'group-now' },
-              flagIconElement(now, { className: 'group-flag' }),
-              h('span', { text: nowLabel }),
-            ),
-          ),
-          h('span', { class: 'group-chevron', html: icon('chevronRight', 16) }),
-        );
-        return row;
-      }),
-    );
+    const activeNames = new Set(groups.map((group) => group.name));
+    for (const key of dashGroupRowPool.keys()) {
+      if (!activeNames.has(key)) dashGroupRowPool.delete(key);
+    }
+    const els = groups.map((group) => {
+      let row = dashGroupRowPool.get(group.name);
+      if (!row) {
+        row = createDashGroupRow(group);
+        dashGroupRowPool.set(group.name, row);
+      }
+      updateDashGroupRow(row, group);
+      return row;
+    });
+    const currentChildren = [...refs.groups.children];
+    const sameOrder =
+      currentChildren.length === els.length &&
+      els.every((el, index) => currentChildren[index] === el);
+    if (!sameOrder) {
+      const fragment = document.createDocumentFragment();
+      for (const el of els) fragment.append(el);
+      refs.groups.replaceChildren(fragment);
+    }
   }
 
   function groupIsSelectable(group) {

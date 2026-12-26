@@ -40,34 +40,59 @@ export function groupIconSrc(raw, base = typeof document !== 'undefined' ? docum
   }
 }
 
+const loadedImageSrcs = new Set();
+const failedImageSrcs = new Set();
+
 export function groupIconElement(group, { size = 20 } = {}) {
   const raw = String(group?.icon ?? '').trim();
   const name = String(group?.name ?? '').trim();
   const fallback = [...name][0]?.toUpperCase() || '?';
+  const kind = groupIconKind(raw);
+
+  if (kind === 'image') {
+    const src = groupIconSrc(raw);
+    if (failedImageSrcs.has(src)) {
+      return h('span', { class: 'group-avatar', title: name, text: fallback });
+    }
+    const alreadyLoaded = loadedImageSrcs.has(src);
+    const node = h('span', { class: 'group-avatar has-image', title: name });
+    const image = h('img', {
+      src,
+      alt: '',
+      referrerpolicy: 'no-referrer',
+    });
+    if (alreadyLoaded) {
+      // Cached & already decoded: no load-event swap, paints on the very first frame.
+      return node.append(image) || node;
+    }
+    image.addEventListener('load', () => {
+      if (image.naturalWidth > 0) loadedImageSrcs.add(src);
+      else {
+        failedImageSrcs.add(src);
+        node.classList.remove('has-image');
+        node.textContent = fallback;
+      }
+    });
+    image.addEventListener('error', () => {
+      failedImageSrcs.add(src);
+      node.classList.remove('has-image');
+      node.textContent = fallback;
+    });
+    node.append(image);
+    return node;
+  }
+
   const node = h('span', {
     class: 'group-avatar',
     title: name,
     text: fallback,
   });
-  const kind = groupIconKind(raw);
   if (kind === 'builtin') {
     node.classList.add('has-icon');
     node.innerHTML = icon(raw, size);
   } else if (kind === 'emoji') {
     node.classList.add('has-emoji');
     node.textContent = raw;
-  } else if (kind === 'image') {
-    const image = h('img', {
-      src: groupIconSrc(raw),
-      alt: '',
-      decoding: 'async',
-      referrerpolicy: 'no-referrer',
-    });
-    image.addEventListener('load', () => {
-      if (!image.naturalWidth) return;
-      node.classList.add('has-image');
-      node.replaceChildren(image);
-    });
   }
   return node;
 }
