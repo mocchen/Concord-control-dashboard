@@ -722,6 +722,7 @@ export function renderProxies(container, ctx) {
     const actionsWrap = h('div', { class: 'pti-actions' });
     const infoBar = h('div', { class: 'proxy-tab-info' }, nowWrap, h('div', { class: 'pti-right' }, actionsWrap, testBtn));
     const membersEl = h('div', { class: 'proxy-tab-members' });
+    const nodesCard = h('div', { class: 'proxy-tab-nodes-card' }, membersEl);
     const densitySwitch = h(
       'div',
       { class: 'proxy-density-switch', role: 'group', 'aria-label': '节点布局密度' },
@@ -739,7 +740,7 @@ export function renderProxies(container, ctx) {
       h('span', { class: 'proxy-density-label', text: '布局' }),
       densitySwitch,
     );
-    const panel = h('div', { class: 'proxy-tab-panel' }, infoBar, membersEl);
+    const panel = h('div', { class: 'proxy-tab-panel' }, infoBar, nodesCard);
 
     // Touch swipe left/right to switch group tabs (FlClash style).
     let touchStartX = 0;
@@ -783,6 +784,7 @@ export function renderProxies(container, ctx) {
       testBtn,
       actionsWrap,
       membersEl,
+      nodesCard,
       chipNamesSig: '',
       infoSig: '',
     };
