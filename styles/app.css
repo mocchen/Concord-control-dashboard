@@ -8467,3 +8467,362 @@ html[data-theme="dark"] .proxy-tab-scroll-btn:hover:not(:disabled) {
     width: 0 !important;
   }
 }
+/* Density buttons inside Proxies group popup and Dashboard group side drawer */
+.gp-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gp-list-toolbar .gp-count {
+  flex: none;
+}
+
+.drawer-density-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 6px;
+}
+
+.drawer-density-label {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+/* Popup modal density sizing */
+.proxy-density-scope[data-density="relaxed"] .gp-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.proxy-density-scope[data-density="relaxed"] .gp-list .proxy-node {
+  min-height: 66px;
+  padding: 11px 12px;
+  gap: 11px;
+}
+
+.proxy-density-scope[data-density="relaxed"] .gp-list .proxy-node .node-badge,
+.proxy-density-scope[data-density="relaxed"] .gp-list .proxy-node > .group-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+
+.proxy-density-scope[data-density="relaxed"] .gp-list .node-name {
+  font-size: 12.5px;
+}
+
+.proxy-density-scope[data-density="relaxed"] .gp-list .node-type {
+  display: block;
+  font-size: 10px;
+}
+
+.proxy-density-scope[data-density="standard"] .gp-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.proxy-density-scope[data-density="standard"] .gp-list .proxy-node {
+  min-height: 52px;
+  padding: 8px 10px;
+  gap: 8px;
+}
+
+.proxy-density-scope[data-density="standard"] .gp-list .proxy-node .node-badge,
+.proxy-density-scope[data-density="standard"] .gp-list .proxy-node > .group-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+
+.proxy-density-scope[data-density="standard"] .gp-list .node-name {
+  font-size: 11.5px;
+}
+
+.proxy-density-scope[data-density="standard"] .gp-list .node-type {
+  display: block;
+  font-size: 9.5px;
+}
+
+.proxy-density-scope[data-density="compact"] .gp-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.proxy-density-scope[data-density="compact"] .gp-list .proxy-node {
+  min-height: 42px;
+  padding: 6px 9px;
+  gap: 7px;
+}
+
+.proxy-density-scope[data-density="compact"] .gp-list .proxy-node .node-badge,
+.proxy-density-scope[data-density="compact"] .gp-list .proxy-node > .group-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.proxy-density-scope[data-density="compact"] .gp-list .node-type {
+  display: none !important;
+}
+
+.proxy-density-scope[data-density="compact"] .gp-list .node-name {
+  font-size: 11px;
+}
+
+.proxy-density-scope[data-density="compact"] .gp-list .delay-badge {
+  font-size: 10px;
+}
+
+/* Dashboard side drawer density sizing (narrow drawer stays 1 column, varies rhythm) */
+.group-drawer[data-density="relaxed"] .group-drawer-body {
+  gap: 10px;
+}
+
+.group-drawer[data-density="relaxed"] .group-drawer-item {
+  gap: 12px;
+  min-height: 74px;
+  padding: 12px;
+}
+
+.group-drawer[data-density="relaxed"] .group-drawer-avatar,
+.group-drawer[data-density="relaxed"] .group-drawer-avatar .group-avatar,
+.group-drawer[data-density="relaxed"] .group-drawer-initial {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+
+.group-drawer[data-density="relaxed"] .group-drawer-name {
+  font-size: 13px;
+}
+
+.group-drawer[data-density="relaxed"] .group-drawer-type {
+  font-size: 10.5px;
+}
+
+.group-drawer[data-density="standard"] .group-drawer-body {
+  gap: 7px;
+}
+
+.group-drawer[data-density="standard"] .group-drawer-item {
+  gap: 10px;
+  min-height: 58px;
+  padding: 9px 11px;
+}
+
+.group-drawer[data-density="standard"] .group-drawer-avatar,
+.group-drawer[data-density="standard"] .group-drawer-avatar .group-avatar,
+.group-drawer[data-density="standard"] .group-drawer-initial {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.group-drawer[data-density="standard"] .group-drawer-flag.flag-icon {
+  width: 30px;
+  height: 22px;
+  border-radius: 7px;
+}
+
+.group-drawer[data-density="standard"] .group-drawer-name {
+  font-size: 12px;
+}
+
+.group-drawer[data-density="standard"] .group-drawer-type {
+  font-size: 9.5px;
+}
+
+.group-drawer[data-density="compact"] .group-drawer-body {
+  gap: 5px;
+}
+
+.group-drawer[data-density="compact"] .group-drawer-item {
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 12px;
+}
+
+.group-drawer[data-density="compact"] .group-drawer-avatar,
+.group-drawer[data-density="compact"] .group-drawer-avatar .group-avatar,
+.group-drawer[data-density="compact"] .group-drawer-initial {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.group-drawer[data-density="compact"] .group-drawer-flag.flag-icon {
+  width: 24px;
+  height: 18px;
+  border-radius: 5px;
+}
+
+.group-drawer[data-density="compact"] .group-drawer-type {
+  display: none;
+}
+
+.group-drawer[data-density="compact"] .group-drawer-name {
+  font-size: 11.5px;
+}
+
+.group-drawer[data-density="compact"] .group-drawer-side {
+  gap: 5px;
+}
+
+.group-drawer[data-density="compact"] .gd-delay {
+  min-width: 40px;
+  padding: 2px 6px;
+  font-size: 9.5px;
+}
+
+.group-drawer[data-density="compact"] .group-drawer-check {
+  width: 18px;
+  height: 18px;
+}
+/* PC Dashboard & Proxies (both modes) sidebar-flush viewport fit with internal scrolling */
+@media (min-width: 981px) {
+  .app-shell:has(> .main[data-route="dashboard"]),
+  .app-shell:has(> .main[data-route="proxies"]) {
+    padding-bottom: 22px;
+  }
+
+  .main[data-route="dashboard"],
+  .main[data-route="proxies"] {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 44px);
+    min-height: 560px;
+    padding-bottom: 0;
+  }
+
+  .main[data-route="dashboard"] > .page-head,
+  .main[data-route="proxies"] > .page-head {
+    flex: none;
+  }
+
+  .main[data-route="dashboard"] > #view {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none !important;
+    border-radius: 22px;
+  }
+
+  .main[data-route="dashboard"] > #view::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+  }
+
+  .main[data-route="proxies"] > #view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .main[data-route="proxies"] #view > .view-toolbar,
+  .main[data-route="proxies"] #view > .proxy-summary {
+    flex: none;
+  }
+
+  .main[data-route="proxies"] .proxy-groups:not(.is-tabs) {
+    flex: 1;
+    min-height: 0;
+    align-content: start;
+    align-items: start;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none !important;
+    border-radius: 24px;
+  }
+
+  .main[data-route="proxies"] .proxy-groups:not(.is-tabs)::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+  }
+
+  .main[data-route="proxies"] .proxy-group.collapsed {
+    contain-intrinsic-size: auto 68px;
+  }
+}
+/* Restore per-card inner scrolling for Dashboard small cards on multi-column PC layouts (>=1281px) */
+@media (min-width: 1281px) {
+  .main[data-route="dashboard"] {
+    min-height: 640px;
+  }
+
+  .main[data-route="dashboard"] > #view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .main[data-route="dashboard"] .dash-grid {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: auto auto auto minmax(180px, 1fr);
+  }
+
+  .main[data-route="dashboard"] .dash-grid > .connections-card,
+  .main[data-route="dashboard"] .dash-grid > .groups-card {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+
+  .main[data-route="dashboard"] .dash-grid > .connections-card > .card-header,
+  .main[data-route="dashboard"] .dash-grid > .connections-card > .conn-tabs {
+    flex: none;
+  }
+
+  .main[data-route="dashboard"] .dash-grid > .connections-card .conn-table {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .main[data-route="dashboard"] .dash-grid > .connections-card .conn-head {
+    flex: none;
+  }
+
+  .main[data-route="dashboard"] .dash-grid > .connections-card .conn-rows,
+  .main[data-route="dashboard"] .dash-grid > .groups-card .group-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none !important;
+  }
+
+  .main[data-route="dashboard"] .dash-grid > .connections-card .conn-rows::-webkit-scrollbar,
+  .main[data-route="dashboard"] .dash-grid > .groups-card .group-list::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+  }
+
+  .main[data-route="dashboard"] .dash-grid > .connections-card .conn-row {
+    flex: 0 0 auto;
+  }
+}

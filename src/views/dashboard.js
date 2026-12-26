@@ -1713,6 +1713,55 @@ export function renderDashboard(container, ctx) {
       html: `${icon('activity', 15)}<span>测速</span>`,
     });
     const body = h('div', { class: 'group-drawer-body' });
+    panel.classList.add('proxy-density-scope');
+
+    let drawerDensity = 'standard';
+    try {
+      const saved = localStorage.getItem('concord.dashboard.proxies.density');
+      if (['relaxed', 'standard', 'compact'].includes(saved)) drawerDensity = saved;
+    } catch {}
+    const drawerDensitySwitch = h(
+      'div',
+      { class: 'proxy-density-switch', role: 'group', 'aria-label': '抽屉节点布局密度' },
+      h('button', { type: 'button', dataset: { drawerDensity: 'relaxed' }, text: '宽松' }),
+      h('button', { type: 'button', dataset: { drawerDensity: 'standard' }, text: '标准' }),
+      h('button', { type: 'button', dataset: { drawerDensity: 'compact' }, text: '紧凑' }),
+    );
+    const drawerDensityBar = h(
+      'div',
+      { class: 'drawer-density-bar' },
+      h('span', { class: 'drawer-density-label', text: '布局' }),
+      drawerDensitySwitch,
+    );
+
+    function applyDrawerDensity(value, broadcast = false) {
+      drawerDensity = ['relaxed', 'standard', 'compact'].includes(value) ? value : 'standard';
+      panel.dataset.density = drawerDensity;
+      for (const btn of drawerDensitySwitch.querySelectorAll('[data-drawer-density]')) {
+        const active = btn.dataset.drawerDensity === drawerDensity;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
+      if (broadcast) {
+        try {
+          localStorage.setItem('concord.dashboard.proxies.density', drawerDensity);
+        } catch {}
+        window.dispatchEvent(new CustomEvent('concord:proxy-density', { detail: { density: drawerDensity } }));
+      }
+    }
+
+    function onExternalDensityChange(event) {
+      const next = event.detail?.density;
+      if (!alive || !next || next === drawerDensity) return;
+      applyDrawerDensity(next, false);
+    }
+
+    drawerDensitySwitch.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-drawer-density]');
+      if (btn) applyDrawerDensity(btn.dataset.drawerDensity, true);
+    });
+    window.addEventListener('concord:proxy-density', onExternalDensityChange);
+
     const emptyHint = h('div', {
       class: 'geo-empty',
       hidden: true,
@@ -1858,6 +1907,7 @@ export function renderDashboard(container, ctx) {
         h('label', { class: 'group-drawer-search' }, h('span', { class: 'group-search-icon', html: icon('search', 14) }), searchInput),
         testButton,
       ),
+      drawerDensityBar,
       body,
     );
     panel.querySelector('.drawer-head-icon').append(groupIconElement(group, { size: 22 }));
@@ -1936,8 +1986,10 @@ export function renderDashboard(container, ctx) {
       sync: () => sync(),
       dispose: () => {
         alive = false;
+        window.removeEventListener('concord:proxy-density', onExternalDensityChange);
       },
     };
+    applyDrawerDensity(drawerDensity, false);
     sync();
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {

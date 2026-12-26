@@ -124,6 +124,7 @@ export function renderProxies(container, ctx) {
   twoColumnQuery.addEventListener('change', onColumnChange);
   threeColumnQuery.addEventListener('change', onColumnChange);
   window.addEventListener('resize', onWindowResizeForStrip);
+  window.addEventListener('concord:proxy-density', onExternalDensityChange);
 
   function currentGroups() {
     return visibleProxyGroups(proxies, mode);
@@ -210,7 +211,19 @@ export function renderProxies(container, ctx) {
 
     const listEl = h('div', { class: 'gp-list' });
     const countLabel = h('div', { class: 'gp-count' });
-    const root = h('div', { class: 'gp-root proxy-density-scope' }, metaRow, searchBox, countLabel, listEl);
+    const densitySwitch = h(
+      'div',
+      { class: 'proxy-density-switch gp-density-switch', role: 'group', 'aria-label': '节点布局密度' },
+      h('button', { type: 'button', dataset: { proxyDensity: 'relaxed' }, text: '宽松' }),
+      h('button', { type: 'button', dataset: { proxyDensity: 'standard' }, text: '标准' }),
+      h('button', { type: 'button', dataset: { proxyDensity: 'compact' }, text: '紧凑' }),
+    );
+    densitySwitch.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-proxy-density]');
+      if (btn) setDensity(btn.dataset.proxyDensity);
+    });
+    const countToolbar = h('div', { class: 'gp-list-toolbar' }, countLabel, densitySwitch);
+    const root = h('div', { class: 'gp-root proxy-density-scope' }, metaRow, searchBox, countToolbar, listEl);
     root.dataset.density = density;
 
     let popupQuery = '';
@@ -262,7 +275,7 @@ export function renderProxies(container, ctx) {
         const type = String(proxies[name]?.type || '').toLowerCase();
         return String(name).toLowerCase().includes(q) || type.includes(q);
       });
-      countLabel.textContent = `共 ${all.length} 个节点${q ? ` · 匹配 ${visible.length} 个` : ''} · 点击节点卡片切换`;
+      countLabel.textContent = `共 ${all.length} 个${q ? ` · 匹配 ${visible.length}` : ''}`;
       if (visible.length === 0) {
         listEl.replaceChildren(h('div', { class: 'geo-empty gp-empty', text: '没有匹配的节点' }));
         return;
@@ -319,8 +332,10 @@ export function renderProxies(container, ctx) {
       syncDelays,
       syncTestButton,
       densityEl: root,
+      densitySwitch,
     };
     activeGroupPopup = popupObj;
+    syncDensityUi();
     modal.element.classList.add('group-popup-modal');
   }
 
@@ -936,6 +951,14 @@ export function renderProxies(container, ctx) {
       localStorage.setItem(DENSITY_STORAGE_KEY, density);
     } catch {}
     syncDensityUi();
+    window.dispatchEvent(new CustomEvent('concord:proxy-density', { detail: { density } }));
+  }
+
+  function onExternalDensityChange(event) {
+    const next = event.detail?.density;
+    if (!next || next === density || !['relaxed', 'standard', 'compact'].includes(next)) return;
+    density = next;
+    syncDensityUi();
   }
 
   function syncDensityUi() {
@@ -949,6 +972,11 @@ export function renderProxies(container, ctx) {
     }
     if (activeGroupPopup?.densityEl) {
       activeGroupPopup.densityEl.dataset.density = density;
+      for (const btn of activeGroupPopup.densitySwitch.querySelectorAll('[data-proxy-density]')) {
+        const active = btn.dataset.proxyDensity === density;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
     }
   }
 
@@ -972,6 +1000,10 @@ export function renderProxies(container, ctx) {
       tabAnim?.cancel();
       tabAnim = null;
     }
+    window.scrollTo({ top: 0, left: 0 });
+    refs.groups.scrollTop = 0;
+    refs.groups.scrollTop = 0;
+    container.scrollTop = 0;
     render();
   }
 
@@ -1403,6 +1435,7 @@ export function renderProxies(container, ctx) {
     activeGroupPopup = null;
     window.clearTimeout(searchTimer);
     window.removeEventListener('resize', onWindowResizeForStrip);
+    window.removeEventListener('concord:proxy-density', onExternalDensityChange);
     twoColumnQuery.removeEventListener('change', onColumnChange);
     threeColumnQuery.removeEventListener('change', onColumnChange);
   };
