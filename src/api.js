@@ -249,6 +249,19 @@ export class ClashApi {
     return answer?.proxies ?? {};
   }
 
+  proxyInfo(name, options) {
+    return this.request(`/proxies/${encodeURIComponent(name)}`, options);
+  }
+
+  groupInfo(group, options) {
+    return this.request(`/group/${encodeURIComponent(group)}`, options);
+  }
+
+  async groups(options) {
+    const answer = await this.request('/group', options);
+    return Array.isArray(answer?.proxies) ? answer.proxies : [];
+  }
+
   selectProxy(group, name, options) {
     return this.request(`/proxies/${encodeURIComponent(group)}`, {
       ...options,

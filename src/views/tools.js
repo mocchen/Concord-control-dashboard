@@ -1,5 +1,5 @@
 import { icon } from '../icons.js';
-import { readCache, fetchShared } from '../page-cache.js';
+import { readCache, writeCache, fetchShared } from '../page-cache.js';
 import { renderRules } from './rules.js?v=2026122559';
 import {
   confirmDialog,
@@ -144,6 +144,49 @@ export function renderTools(container, ctx) {
           <span class="tool-chip" id="tool-version-chip">Clash API</span>
           <span class="tool-chip" id="tool-secret-chip">未设置密钥</span>
         </div>
+      </section>
+
+      <section class="card tool-card" id="tool-card-runtime">
+        <div class="card-header">
+          <div class="card-label">${icon('sliders', 16)} 运行参数热调整</div>
+          <button class="btn ghost tool-card-btn" id="tool-rt-refresh" type="button">${icon('refresh', 14)}<span>刷新</span></button>
+        </div>
+        <div class="runtime-rows">
+          <div class="runtime-row">
+            <div class="runtime-copy">
+              <div class="runtime-title">IPv6 支持</div>
+              <div class="runtime-desc">启用 IPv6 DNS 解析与 IPv6 出站连接（ipv6）</div>
+            </div>
+            <button class="toggle" id="tool-rt-ipv6" type="button" role="switch" aria-checked="false" aria-label="IPv6 支持"></button>
+          </div>
+          <div class="runtime-row">
+            <div class="runtime-copy">
+              <div class="runtime-title">TCP 并发连接</div>
+              <div class="runtime-desc">同时并发尝试多个连接以降低首包延迟（tcp-concurrent）</div>
+            </div>
+            <button class="toggle" id="tool-rt-tcp" type="button" role="switch" aria-checked="false" aria-label="TCP 并发连接"></button>
+          </div>
+          <div class="runtime-row">
+            <div class="runtime-copy">
+              <div class="runtime-title">核心日志等级</div>
+              <div class="runtime-desc">运行时日志输出级别，配合「日志」页实时查看（log-level）</div>
+            </div>
+            <select class="input runtime-select" id="tool-rt-loglevel" aria-label="核心日志等级">
+              <option value="debug">debug（调试）</option>
+              <option value="info">info（信息）</option>
+              <option value="warning">warning（警告）</option>
+              <option value="error">error（错误）</option>
+            </select>
+          </div>
+          <div class="runtime-row runtime-row-readonly">
+            <div class="runtime-copy">
+              <div class="runtime-title">统一延迟精度（unified-delay）</div>
+              <div class="runtime-desc">统一测速延迟计算精度（只读展示，核心自行控制该参数）</div>
+            </div>
+            <span class="tool-chip" id="tool-rt-delay-chip">只读</span>
+          </div>
+        </div>
+        <p class="tool-hint">通过 PATCH /configs 热修改核心内存参数，写入后立即读回校准，无需重启核心。在 Nikki 侧设为不覆盖对应字段后可保持；手动执行「重载配置」或重启核心后仍以磁盘配置为准。</p>
       </section>
 
       <section class="card tool-card" id="tool-card-appearance">
@@ -544,9 +587,13 @@ export function renderTools(container, ctx) {
   }
 
   function formatUpdatedAt(value) {
-    if (!value || String(value).startsWith('0001-01-01')) return '';
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+    if (value == null || value === '') return '';
+    if (typeof value === 'string' && value.startsWith('0001-')) return '';
+    const num = Number(value);
+    const isNum = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(num));
+    const date = isNum ? new Date(num < 1e12 ? num * 1000 : num) : new Date(value);
+    if (Number.isNaN(date.getTime()) || date.getFullYear() <= 1) return '';
+    return date.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
   function subscriptionText(info) {
@@ -587,7 +634,14 @@ export function renderTools(container, ctx) {
     const members = Array.isArray(provider?.proxies) ? provider.proxies : [];
     const meta = [`${formatNumber(members.length)} 个节点`];
     const updated = formatUpdatedAt(provider?.updatedAt);
-    if (updated) meta.push(`更新于 ${updated}`);
+    meta.push(`上次更新 ${updated || '未记录（内置/兼容源）'}`);
+    const expected = provider?.expectedStatus != null && String(provider.expectedStatus) !== '' ? String(provider.expectedStatus) : '';
+    if (expected) meta.push(`期望状态码 ${expected}`);
+    let testHost = '';
+    try {
+      if (provider?.testUrl) testHost = new URL(provider.testUrl).host;
+    } catch {}
+    if (testHost) meta.push(`测试站 ${testHost}`);
     const subscription = subscriptionText(provider?.subscriptionInfo);
     if (subscription) meta.push(subscription);
     return h(
@@ -600,8 +654,9 @@ export function renderTools(container, ctx) {
           'div',
           { class: 'provider-title' },
           h('span', { class: 'provider-name', text: name, title: name }),
+          name === 'default' ? h('span', { class: 'tool-chip provider-default-chip', text: '内置' }) : null,
           provider?.vehicleType
-            ? h('span', { class: 'tool-chip', text: provider.vehicleType })
+            ? h('span', { class: 'tool-chip', text: provider.vehicleType, title: `vehicleType: ${provider.vehicleType}` })
             : null,
         ),
         h('div', { class: 'provider-meta', text: meta.join(' · '), title: meta.join('\n') }),
@@ -619,7 +674,10 @@ export function renderTools(container, ctx) {
     const name = provider?.name || '';
     const meta = [`${formatNumber(Number(provider?.ruleCount) || 0)} 条规则`];
     const updated = formatUpdatedAt(provider?.updatedAt);
-    if (updated) meta.push(`更新于 ${updated}`);
+    meta.push(`上次更新 ${updated || '未记录'}`);
+    if (provider?.expectedStatus != null && String(provider.expectedStatus) !== '') {
+      meta.push(`期望状态码 ${provider.expectedStatus}`);
+    }
     return h(
       'div',
       { class: 'provider-row', dataset: { providerRow: name } },
@@ -645,7 +703,7 @@ export function renderTools(container, ctx) {
 
   function renderProxyProviders() {
     const list = Object.values(proxyProviders).filter(
-      (provider) => provider && provider.name && provider.name !== 'default',
+      (provider) => provider && provider.name,
     );
     refs.proxyProvidersCount.textContent = formatNumber(list.length);
     if (proxyProvidersError) {
@@ -1144,6 +1202,119 @@ export function renderTools(container, ctx) {
     }
   })();
 
+  // Runtime hot-patch settings (PATCH /configs with server read-back verification).
+  const rtRefs = {
+    ipv6: container.querySelector('#tool-rt-ipv6'),
+    tcp: container.querySelector('#tool-rt-tcp'),
+    logLevel: container.querySelector('#tool-rt-loglevel'),
+    delayChip: container.querySelector('#tool-rt-delay-chip'),
+    refresh: container.querySelector('#tool-rt-refresh'),
+  };
+  let rtState = null;
+  let rtLoading = false;
+  const rtChains = new Map();
+
+  function setToggleVisual(el, on) {
+    if (!el) return;
+    el.classList.toggle('on', Boolean(on));
+    el.setAttribute('aria-checked', String(Boolean(on)));
+  }
+
+  function syncRtDisabled() {
+    const busy = rtLoading || rtChains.size > 0;
+    if (rtRefs.ipv6) rtRefs.ipv6.disabled = busy;
+    if (rtRefs.tcp) rtRefs.tcp.disabled = busy;
+    if (rtRefs.logLevel) rtRefs.logLevel.disabled = busy;
+    if (rtRefs.refresh) rtRefs.refresh.disabled = rtLoading;
+  }
+
+  function renderRtControls(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    setToggleVisual(rtRefs.ipv6, Boolean(cfg['ipv6']));
+    setToggleVisual(rtRefs.tcp, Boolean(cfg['tcp-concurrent']));
+    if (rtRefs.logLevel && cfg['log-level']) rtRefs.logLevel.value = String(cfg['log-level']);
+    if (rtRefs.delayChip) rtRefs.delayChip.textContent = `${cfg['unified-delay'] ? '开启' : '关闭'} · 只读`;
+    rtState = cfg;
+    const meta = menuHome.querySelector('[data-menu-value="runtime"]');
+    if (meta && cfg['log-level']) meta.textContent = String(cfg['log-level']);
+    syncRtDisabled();
+  }
+
+  async function loadRtState(manual = false) {
+    if (rtLoading || destroyed) return;
+    rtLoading = true;
+    syncRtDisabled();
+    if (manual && rtRefs.refresh) setButtonBusy(rtRefs.refresh, true, '刷新中…');
+    try {
+      const cfg = await ctx.api.configs({ timeout: 8000 });
+      writeCache('configs', cfg);
+      renderRtControls(cfg);
+      if (manual) toast('已读取核心当前运行参数。', 'success', { duration: 1800 });
+    } catch (error) {
+      if (!destroyed && !isAbortError(error)) {
+        toast(error?.message || '读取运行参数失败。', 'error');
+      }
+    } finally {
+      rtLoading = false;
+      if (rtRefs.refresh && manual) setButtonBusy(rtRefs.refresh, false);
+      syncRtDisabled();
+    }
+  }
+
+  function patchRt(key, value, label, formatVal) {
+    if (destroyed) return;
+    // Serialize writes per field so rapid clicks/changes are never silently dropped.
+    const prev = rtChains.get(key) || Promise.resolve();
+    const next = prev.then(async () => {
+      if (destroyed) return;
+      try {
+        await ctx.api.patchConfigs({ [key]: value }, { timeout: 10_000 });
+        const cfg = await ctx.api.configs({ timeout: 10_000 });
+        writeCache('configs', cfg);
+        renderRtControls(cfg);
+        if (destroyed) return;
+        const actual = cfg?.[key];
+        if (actual === value) {
+          toast(`已热更新${label}：${formatVal(value)}`, 'success', { duration: 2000 });
+        } else {
+          toast(`${label}：核心未应用该值（当前为 ${formatVal(actual)}），已按真实状态显示。`, 'info', { duration: 3000 });
+        }
+      } catch (error) {
+        if (!destroyed && !isAbortError(error)) {
+          toast(error?.message || `更新${label}失败。`, 'error');
+          try {
+            const cfg = await ctx.api.configs({ timeout: 6000 });
+            renderRtControls(cfg);
+          } catch {}
+        }
+      }
+    });
+    rtChains.set(key, next);
+    syncRtDisabled();
+    next.finally(() => {
+      if (rtChains.get(key) === next) {
+        rtChains.delete(key);
+        if (!destroyed) syncRtDisabled();
+      }
+    });
+  }
+
+  rtRefs.ipv6?.addEventListener('click', () => {
+    const next = !rtRefs.ipv6.classList.contains('on');
+    setToggleVisual(rtRefs.ipv6, next);
+    patchRt('ipv6', next, ' IPv6 支持', (v) => (v ? '开启' : '关闭'));
+  });
+  rtRefs.tcp?.addEventListener('click', () => {
+    const next = !rtRefs.tcp.classList.contains('on');
+    setToggleVisual(rtRefs.tcp, next);
+    patchRt('tcp-concurrent', next, ' TCP 并发连接', (v) => (v ? '开启' : '关闭'));
+  });
+  rtRefs.logLevel?.addEventListener('change', () => {
+    const val = String(rtRefs.logLevel.value || 'warning');
+    patchRt('log-level', val, ' 日志等级', (v) => String(v));
+  });
+  rtRefs.refresh?.addEventListener('click', () => loadRtState(true));
+
   // Reorganize Tools into grouped menu list + dedicated detail sub-views (preserving bound card DOM).
   const MENU_GROUPS = [
     {
@@ -1160,6 +1331,7 @@ export function renderTools(container, ctx) {
         { key: 'geo', title: 'Geo 资源更新', icon: 'layers', desc: 'GeoIP 与 GeoSite 数据库更新管理' },
         { key: 'providers', title: '提供者管理', icon: 'download', desc: '代理提供者与规则提供者的更新与测速' },
         { key: 'actions', title: '快捷操作', icon: 'bolt', desc: '全局测速、连接清理与缓存维护' },
+        { key: 'runtime', title: '核心运行参数', icon: 'sliders', desc: 'IPv6、TCP 并发与日志等级热调整' },
       ],
     },
     {
@@ -1179,6 +1351,7 @@ export function renderTools(container, ctx) {
     geo: { title: 'Geo 资源更新', selectors: ['#tool-card-geo'] },
     providers: { title: '提供者管理', selectors: ['#tool-providers'] },
     actions: { title: '快捷操作', selectors: ['#tool-card-actions'] },
+    runtime: { title: '核心运行参数', selectors: ['#tool-card-runtime'] },
     appearance: { title: '外观与测速设置', selectors: ['#tool-card-appearance', '#tool-card-testurl'] },
     connection: { title: '核心连接', selectors: ['#tool-card-connection'] },
     about: { title: '关于面板', selectors: ['#tool-card-about'] },
@@ -1287,6 +1460,9 @@ export function renderTools(container, ctx) {
     if (next === 'rules' && !rulesCleanup && rulesHost && !destroyed) {
       rulesCleanup = renderRules(rulesHost, ctx) || null;
     }
+    if (next === 'runtime' && !destroyed) {
+      loadRtState(false);
+    }
     syncMenuMeta();
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
@@ -1316,6 +1492,7 @@ export function renderTools(container, ctx) {
   window.addEventListener('hashchange', onToolsHashChange);
   window.addEventListener('popstate', onToolsHashChange);
 
+  renderRtControls(geoConfigs || readCache('configs'));
   applyToolView(currentToolFromHash());
 
   return () => {

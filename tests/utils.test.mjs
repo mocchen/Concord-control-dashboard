@@ -14,6 +14,7 @@ import {
   maskIp,
   normalizeApiBase,
   normalizeTestUrl,
+  proxyCapabilityTags,
   qualityForDelay,
   sparklineSvg,
   truncate,
@@ -163,4 +164,16 @@ test('GLOBAL remains visible when no other proxy groups exist', () => {
     visibleProxyGroups(proxies, 'rule').map((group) => group.name),
     ['GLOBAL'],
   );
+});
+
+test('proxy capability tags map alive, transport flags and fallback', () => {
+  assert.deepEqual(
+    proxyCapabilityTags({ alive: true, uot: true, smux: true, tfo: false, emptyFallback: 'COMPATIBLE' }).map(
+      (tag) => tag.label,
+    ),
+    ['存活', 'UoT', 'SMUX', '兜底 COMPATIBLE'],
+  );
+  const offline = proxyCapabilityTags({ alive: false });
+  assert.deepEqual(offline, [{ key: 'offline', label: '离线', tone: 'bad' }]);
+  assert.deepEqual(proxyCapabilityTags(null), []);
 });

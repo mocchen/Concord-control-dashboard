@@ -12,6 +12,7 @@ import {
   initialsFor,
   isAbortError,
   lastDelay,
+  proxyCapabilityTags,
   visibleProxyGroups,
 } from '../utils.js';
 
@@ -181,6 +182,13 @@ export function renderProxies(container, ctx) {
       html: `${icon('activity', 15)}<span>测速</span>`,
     });
     testBtn.addEventListener('click', () => testGroup(group.name));
+    const refreshGroupBtn = h('button', {
+      class: 'chip-btn gp-refresh-btn',
+      type: 'button',
+      title: '仅查询当前策略组最新信息（GET /group/{name}）',
+      html: `${icon('refresh', 14)}<span>刷新</span>`,
+    });
+    const typeEl = h('div', { class: 'gp-type', text: groupTypeLabel(group.type) + (group.fixed ? ' · 已固定' : '') });
 
     const metaRow = h(
       'div',
@@ -189,11 +197,52 @@ export function renderProxies(container, ctx) {
       h(
         'div',
         { class: 'gp-meta-text' },
-        h('div', { class: 'gp-type', text: groupTypeLabel(group.type) + (group.fixed ? ' · 已固定' : '') }),
+        typeEl,
         h('div', { class: 'gp-now' }, h('span', { class: 'gp-label', text: '当前：' }), nowValue),
       ),
-      testBtn,
+      h('div', { class: 'gp-meta-btns' }, refreshGroupBtn, testBtn),
     );
+    const capsRow = h('div', { class: 'cap-badges gp-cap-badges' });
+    let groupInfoBusy = false;
+
+    function renderGroupCaps() {
+      const sig = JSON.stringify(proxyCapabilityTags(group).map((t) => t.label + t.tone));
+      if (capsRow.dataset.sig === sig) return;
+      capsRow.dataset.sig = sig;
+      capsRow.replaceChildren(
+        ...proxyCapabilityTags(group).map((tag) =>
+          h('span', { class: `cap-tag cap-${tag.tone}`, text: tag.label }),
+        ),
+      );
+    }
+
+    async function refreshGroupData(manual = false) {
+      if (groupInfoBusy) return;
+      groupInfoBusy = true;
+      refreshGroupBtn.disabled = true;
+      try {
+        const fresh = await ctx.api.groupInfo(group.name, { timeout: 8000 });
+        if (!fresh || typeof fresh !== 'object' || fresh.message) return;
+        if (activeGroupPopup?.groupName !== groupName || destroyed) return;
+        Object.assign(group, fresh);
+        if (proxies[group.name]) Object.assign(proxies[group.name], fresh);
+        nowValue.textContent = group.now ? displayNameFor(group.now) : '—';
+        nowValue.title = group.now || '';
+        typeEl.textContent = groupTypeLabel(group.type) + (group.fixed ? ' · 已固定' : '');
+        renderGroupCaps();
+        renderMembers();
+        if (!destroyed) render();
+        if (manual) toast('已通过单组接口刷新该策略组最新状态。', 'success', { duration: 2000 });
+      } catch (error) {
+        if (manual && !isAbortError(error)) toast(error?.message || '刷新策略组信息失败。', 'error');
+      } finally {
+        groupInfoBusy = false;
+        refreshGroupBtn.disabled = false;
+      }
+    }
+
+    refreshGroupBtn.addEventListener('click', () => refreshGroupData(true));
+    renderGroupCaps();
     const iconSlot = metaRow.querySelector('.gp-icon');
     iconSlot.append(groupIconElement(group, { size: 24 }));
 
@@ -223,7 +272,7 @@ export function renderProxies(container, ctx) {
       if (btn) setDensity(btn.dataset.proxyDensity);
     });
     const countToolbar = h('div', { class: 'gp-list-toolbar' }, countLabel, densitySwitch);
-    const root = h('div', { class: 'gp-root proxy-density-scope' }, metaRow, searchBox, countToolbar, listEl);
+    const root = h('div', { class: 'gp-root proxy-density-scope' }, metaRow, capsRow, searchBox, countToolbar, listEl);
     root.dataset.density = density;
 
     let popupQuery = '';
@@ -336,6 +385,7 @@ export function renderProxies(container, ctx) {
     };
     activeGroupPopup = popupObj;
     syncDensityUi();
+    refreshGroupData(false);
     modal.element.classList.add('group-popup-modal');
   }
 

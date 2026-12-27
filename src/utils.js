@@ -329,3 +329,29 @@ export function visibleProxyGroups(proxies, mode = 'rule') {
   }
   return regular.length > 0 ? regular : visible;
 }
+
+/**
+ * Build compact status/capability badges from a proxy or group API object.
+ * Fields come from Concord's /proxies and /group responses.
+ */
+export function proxyCapabilityTags(info) {
+  if (!info || typeof info !== 'object') return [];
+  const tags = [];
+  if (info.alive === true) tags.push({ key: 'alive', label: '存活', tone: 'good' });
+  else if (info.alive === false) tags.push({ key: 'offline', label: '离线', tone: 'bad' });
+
+  const caps = [
+    ['uot', 'UoT'],
+    ['xudp', 'XUDP'],
+    ['tfo', 'TFO'],
+    ['mptcp', 'MPTCP'],
+    ['smux', 'SMUX'],
+  ];
+  for (const [field, label] of caps) {
+    if (info[field]) tags.push({ key: field, label, tone: 'accent' });
+  }
+
+  const fallback = String(info.emptyFallback ?? '').trim();
+  if (fallback) tags.push({ key: 'fallback', label: `兜底 ${fallback}`, tone: 'neutral' });
+  return tags;
+}

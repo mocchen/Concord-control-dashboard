@@ -20,3 +20,31 @@ test('websocket URLs omit an empty token', () => {
   const api = new ClashApi({ baseUrl: 'http://127.0.0.1:9090' });
   assert.equal(api.websocketUrl('connections'), 'ws://127.0.0.1:9090/connections');
 });
+
+test('proxyInfo, groupInfo and groups request the Concord detail endpoints via GET', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), method: init?.method || 'GET' });
+    const body = url.endsWith('/group') ? { proxies: [{ name: 'A' }] } : { name: 'ok' };
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    const api = new ClashApi({ baseUrl: 'http://192.168.1.1:9090', secret: '' });
+    const p = await api.proxyInfo('node one');
+    const g = await api.groupInfo('默认代理');
+    const list = await api.groups();
+    assert.deepEqual(p, { name: 'ok' });
+    assert.deepEqual(g, { name: 'ok' });
+    assert.deepEqual(list, [{ name: 'A' }]);
+    assert.equal(calls[0].method, 'GET');
+    assert.ok(calls[0].url.endsWith('/proxies/node%20one'));
+    assert.ok(calls[1].url.endsWith(`/group/${encodeURIComponent('默认代理')}`));
+    assert.ok(calls[2].url.endsWith('/group'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -18,7 +18,7 @@ import {
   lastDelay,
   maskIp,
   qualityForDelay,
-  sparklineSvg,
+  proxyCapabilityTags,
   visibleProxyGroups,
 } from '../utils.js';
 
@@ -216,6 +216,56 @@ const cachedServiceResults = {};
 let cachedUpSamples = null;
 let cachedDownSamples = null;
 
+function splitSpeedParts(value) {
+  const text = formatSpeed(value);
+  const idx = text.lastIndexOf(' ');
+  return idx > 0 ? [text.slice(0, idx), text.slice(idx + 1)] : [text.replace('/s', ''), 'B/s'];
+}
+
+function speedSmoothPath(points) {
+  if (!points.length) return '';
+  let d = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+  }
+  return d;
+}
+
+function speedChartSvg(gradientId) {
+  return `<svg class="speed-svg" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--speed-accent)" stop-opacity="0.28"/><stop offset="0.65" style="stop-color: var(--speed-accent)" stop-opacity="0.1"/><stop offset="1" style="stop-color: var(--speed-accent)" stop-opacity="0"/></linearGradient></defs><path class="speed-area-path" fill="url(#${gradientId})" d=""/><path class="speed-line-path" fill="none" style="stroke: var(--speed-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" d=""/></svg>`;
+}
+
+function updateSpeedChart(wrapEl, values) {
+  if (!wrapEl) return;
+  const data = (Array.isArray(values) ? values : [])
+    .slice(-60)
+    .map((v) => Math.max(0, Number(v) || 0));
+  const padded = data.length === 0 ? [0, 0] : data.length === 1 ? [data[0], data[0]] : data;
+  const max = Math.max(1, ...padded) * 1.14;
+  const points = padded.map((value, index) => ({
+    x: (index / (padded.length - 1)) * 300,
+    y: 55 - (value / max) * 46,
+  }));
+  const line = speedSmoothPath(points);
+  const area = `${line} L300,60 L0,60 Z`;
+  if (wrapEl._speedSig === line) return;
+  wrapEl._speedSig = line;
+  if (!wrapEl._linePath || !wrapEl._areaPath) {
+    wrapEl._linePath = wrapEl.querySelector('.speed-line-path');
+    wrapEl._areaPath = wrapEl.querySelector('.speed-area-path');
+  }
+  wrapEl._linePath?.setAttribute('d', line);
+  wrapEl._areaPath?.setAttribute('d', area);
+}
+
 export function renderDashboard(container, ctx) {
   container.innerHTML = `
     <div class="dash-grid">
@@ -250,24 +300,24 @@ export function renderDashboard(container, ctx) {
       </section>
 
       <div class="speed-pair">
-        <section class="card speed-card">
+        <section class="card speed-card speed-down-card">
           <div class="speed-top">
-            <div class="card-label">${icon('upload', 16)} 上传</div>
-            <span class="peak" id="dash-peak-up">峰值 —</span>
+            <div class="speed-label"><span class="speed-ico">${icon('download', 15)}</span><span>下载</span></div>
+            <span class="speed-peak" title="近期下载峰值"><span class="peak-word">峰值 </span><span class="peak-val" id="dash-peak-down">—</span></span>
           </div>
-          <div class="speed-value" id="dash-up">0 B/s</div>
-          <div class="speed-total">总计 <span id="dash-up-total">0 B</span></div>
-          <div class="spark-wrap" id="dash-spark-up">${sparklineSvg([], 'up')}</div>
+          <div class="speed-value"><span class="speed-num" id="dash-down">0</span><span class="speed-unit" id="dash-down-unit">B/s</span></div>
+          <div class="speed-total">总计 <span id="dash-down-total">0 B</span></div>
+          <div class="spark-wrap speed-spark-down" id="dash-spark-down">${speedChartSvg('dash-grad-down')}</div>
         </section>
 
-        <section class="card speed-card">
+        <section class="card speed-card speed-up-card">
           <div class="speed-top">
-            <div class="card-label">${icon('download', 16)} 下载</div>
-            <span class="peak" id="dash-peak-down">峰值 —</span>
+            <div class="speed-label"><span class="speed-ico">${icon('upload', 15)}</span><span>上传</span></div>
+            <span class="speed-peak" title="近期上传峰值"><span class="peak-word">峰值 </span><span class="peak-val" id="dash-peak-up">—</span></span>
           </div>
-          <div class="speed-value" id="dash-down">0 B/s</div>
-          <div class="speed-total">总计 <span id="dash-down-total">0 B</span></div>
-          <div class="spark-wrap" id="dash-spark-down">${sparklineSvg([], 'down')}</div>
+          <div class="speed-value"><span class="speed-num" id="dash-up">0</span><span class="speed-unit" id="dash-up-unit">B/s</span></div>
+          <div class="speed-total">总计 <span id="dash-up-total">0 B</span></div>
+          <div class="spark-wrap speed-spark-up" id="dash-spark-up">${speedChartSvg('dash-grad-up')}</div>
         </section>
       </div>
 
@@ -421,8 +471,10 @@ export function renderDashboard(container, ctx) {
     memory: container.querySelector('#dash-memory'),
     memoryFill: container.querySelector('#dash-memory-fill'),
     up: container.querySelector('#dash-up'),
+    upUnit: container.querySelector('#dash-up-unit'),
     upTotal: container.querySelector('#dash-up-total'),
     down: container.querySelector('#dash-down'),
+    downUnit: container.querySelector('#dash-down-unit'),
     downTotal: container.querySelector('#dash-down-total'),
     peakUp: container.querySelector('#dash-peak-up'),
     peakDown: container.querySelector('#dash-peak-down'),
@@ -1382,22 +1434,18 @@ export function renderDashboard(container, ctx) {
 
   function renderTraffic() {
     const { up, down, upTotal, downTotal } = data.traffic;
-    setDashText(refs.up, formatSpeed(up));
-    setDashText(refs.down, formatSpeed(down));
+    const [upNum, upUnit] = splitSpeedParts(up);
+    const [downNum, downUnit] = splitSpeedParts(down);
+    setDashText(refs.up, upNum);
+    setDashText(refs.upUnit, upUnit);
+    setDashText(refs.down, downNum);
+    setDashText(refs.downUnit, downUnit);
     setDashText(refs.upTotal, formatBytes(upTotal));
     setDashText(refs.downTotal, formatBytes(downTotal));
-    setDashText(refs.peakUp, `峰值 ${formatSpeed(Math.max(...upSamples))}`);
-    setDashText(refs.peakDown, `峰值 ${formatSpeed(Math.max(...downSamples))}`);
-    const sparkUp = sparklineSvg(upSamples, 'up');
-    const sparkDown = sparklineSvg(downSamples, 'down');
-    if (refs.sparkUp.dataset.svg !== sparkUp) {
-      refs.sparkUp.innerHTML = sparkUp;
-      refs.sparkUp.dataset.svg = sparkUp;
-    }
-    if (refs.sparkDown.dataset.svg !== sparkDown) {
-      refs.sparkDown.innerHTML = sparkDown;
-      refs.sparkDown.dataset.svg = sparkDown;
-    }
+    setDashText(refs.peakUp, upSamples.length ? formatSpeed(Math.max(...upSamples)) : '—');
+    setDashText(refs.peakDown, downSamples.length ? formatSpeed(Math.max(...downSamples)) : '—');
+    updateSpeedChart(refs.sparkUp, upSamples);
+    updateSpeedChart(refs.sparkDown, downSamples);
   }
 
   const dashRowPool = new Map();
@@ -1699,6 +1747,17 @@ export function renderDashboard(container, ctx) {
     const subNowLabel = h('span');
     const subNowValue = h('span', { 'data-i18n-skip': 'true' });
     const subNow = h('div', { class: 'group-drawer-sub' }, subNowLabel, subNowValue);
+    const drawerCaps = h('div', { class: 'cap-badges drawer-cap-row' });
+
+    function syncDrawerCaps() {
+      const tags = proxyCapabilityTags(data.proxies[group.name] || group);
+      const sig = tags.map((t) => t.label + t.tone).join('|');
+      if (drawerCaps.dataset.sig === sig) return;
+      drawerCaps.dataset.sig = sig;
+      drawerCaps.replaceChildren(
+        ...tags.map((tag) => h('span', { class: `cap-tag cap-${tag.tone}`, text: tag.label })),
+      );
+    }
     const searchInput = h('input', {
       type: 'search',
       placeholder: '搜索节点',
@@ -1858,6 +1917,7 @@ export function renderDashboard(container, ctx) {
         subNowValue.textContent = valueText;
         subNow.dataset.raw = `${labelText}|${valueText}`;
       }
+      syncDrawerCaps();
       for (const name of members) {
         const entry = itemMap.get(name);
         if (!entry) continue;
@@ -1901,6 +1961,7 @@ export function renderDashboard(container, ctx) {
         closeButton,
       ),
       subNow,
+      drawerCaps,
       h(
         'div',
         { class: 'group-drawer-tools' },

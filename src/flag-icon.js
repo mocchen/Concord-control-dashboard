@@ -25,7 +25,7 @@ export function flagIconSrc(
 ) {
   const code = flagCodeForName(name);
   if (!code) return '';
-  const relative = `./assets/flags/1x1/${code}.svg`;
+  const relative = `./assets/flags/4x3/${code}.svg`;
   try {
     return new URL(relative, base || undefined).href;
   } catch {
@@ -42,8 +42,8 @@ export function flagIconElement(name, { className = '' } = {}) {
     src: flagIconSrc(name),
     alt: flag,
     title: flag,
-    width: 16,
-    height: 16,
+    width: 20,
+    height: 15,
     decoding: 'async',
     loading: 'lazy',
     referrerpolicy: 'no-referrer',

@@ -1,4 +1,4 @@
-import { ClashApi, ApiError } from './api.js?v=20261220-18';
+import { ClashApi, ApiError } from './api.js?v=2026122709';
 import { brandMark, icon } from './icons.js';
 import {
   getLanguage,
@@ -6,7 +6,7 @@ import {
   setLanguage,
   t,
   translateTree,
-} from './i18n.js?v=2026122549';
+} from './i18n.js?v=2026122716';
 import {
   apiDisplay,
   isAbortError,
@@ -19,13 +19,13 @@ import {
   setButtonBusy,
   toast,
 } from './ui.js?v=20261225-1';
-import { renderDashboard } from './views/dashboard.js?v=2026122614';
-import { renderProxies } from './views/proxies.js?v=2026122615';
-import { renderGlobe, primeGlobeCache } from './views/globe.js?v=2026122587';
+import { renderDashboard } from './views/dashboard.js?v=2026122709';
+import { renderProxies } from './views/proxies.js?v=2026122709';
+import { renderGlobe, primeGlobeCache } from './views/globe.js?v=2026122710';
 import { renderConnections, primeConnectionsCache } from './views/connections.js?v=2026122573';
 import { renderLogs } from './views/logs.js?v=2026122569';
 import { primeRulesCache } from './views/rules.js?v=2026122559';
-import { renderTools, primeToolsSplitCache, primeToolsProvidersCache } from './views/tools.js?v=2026122602';
+import { renderTools, primeToolsSplitCache, primeToolsProvidersCache } from './views/tools.js?v=2026122715';
 
 const KEYS = {
   api: 'concord.dashboard.api',
