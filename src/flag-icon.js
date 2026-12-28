@@ -1,5 +1,5 @@
 import { h } from './ui.js?v=20261225-1';
-import { flagForName } from './utils.js';
+import { flagForName } from './utils.js?v=2026122809';
 
 const REGIONAL_INDICATOR_PAIR = /[\u{1F1E6}-\u{1F1FF}]{2}/u;
 const REGIONAL_INDICATOR_BASE = 0x1f1e6;

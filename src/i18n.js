@@ -204,6 +204,13 @@ const DICTIONARY = {
   '测速中': 'Testing',
   '节点分布': 'Node Distribution',
   '正在加载节点…': 'Loading nodes…',
+  '正在从核心加载节点…': 'Loading nodes from core…',
+  '节点较多时可能需要十几秒，请稍候': 'Large node lists may take a while. Please wait.',
+  '获取节点列表失败': 'Failed to load node list',
+  '核心未返回可用代理节点': 'Core returned no usable proxy nodes',
+  '重新加载': 'Reload',
+  '刷新重试': 'Refresh & retry',
+  '节点加载失败 · 点击重试': 'Node loading failed · Click to retry',
   '搜索节点或国家/地区': 'Search nodes or regions',
   '地图模式': 'Map mode',
   '拖拽旋转 · 滚轮缩放 · 点击光点查看节点': 'Drag to rotate · Scroll to zoom · Click dots for node details',
@@ -521,6 +528,21 @@ const DICTIONARY = {
   '已取消固定：': 'Fixed selection cleared: ',
   '无法取消固定。': 'Unable to clear the fixed selection.',
 
+  // Proxy toolbar & density labels
+  '标签': 'Tabs',
+  '卡片': 'Cards',
+  '标签模式（顶部切换策略组）': 'Tabs mode (switch groups from top bar)',
+  '卡片弹窗模式': 'Cards popup mode',
+  '布局': 'Layout',
+  '宽松': 'Relaxed',
+  '标准': 'Standard',
+  '紧凑': 'Compact',
+  '节点布局密度': 'Node density',
+  '搜索当前组节点': 'Search nodes in current group',
+  '当前': 'Current',
+  '共': 'Total',
+  '匹配': 'Matches',
+
   // Tools menu hub & runtime settings
   '规则与网络': 'Rules & Network',
   '核心与资源': 'Core & Resources',
@@ -616,6 +638,8 @@ const attributeOriginals = new WeakMap();
 
 const SKIP_TEXT_SELECTOR = [
   '[data-i18n-skip]',
+  '.pti-now-name',
+  '.ptc-name',
   'script',
   'style',
   'noscript',
@@ -660,6 +684,8 @@ const SKIP_TEXT_SELECTOR = [
 
 const SKIP_ATTRIBUTE_SELECTOR = [
   '[data-i18n-skip]',
+  '.pti-now',
+  '.proxy-tab-chip',
   '.node-name',
   '.group-name',
   '.group-now',
@@ -768,6 +794,9 @@ function translateAttribute(element, name) {
     return;
   }
   if (!HAN.test(value)) {
+    const record = originals?.get(name);
+    // Ignore the mutation fired by our own setAttribute(translated).
+    if (record && value === record.translated) return;
     if (originals?.has(name)) {
       originals.delete(name);
       if (originals.size === 0) attributeOriginals.delete(element);

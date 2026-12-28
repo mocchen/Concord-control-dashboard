@@ -1,7 +1,7 @@
 import { icon } from '../icons.js';
 import { readCache, fetchShared } from '../page-cache.js';
 import { groupIconElement } from '../group-icon.js?v=2026122608';
-import { flagIconElement } from '../flag-icon.js';
+import { flagIconElement } from '../flag-icon.js?v=2026122809';
 import { emptyState, h, openModal, setButtonBusy, toast } from '../ui.js?v=20261225-1';
 import {
   DEFAULT_TEST_URL,
@@ -14,7 +14,7 @@ import {
   lastDelay,
   proxyCapabilityTags,
   visibleProxyGroups,
-} from '../utils.js';
+} from '../utils.js?v=2026122809';
 
 function groupTypeLabel(type) {
   const labels = {
@@ -175,7 +175,7 @@ export function renderProxies(container, ctx) {
     if (activeGroupPopup?.groupName === groupName) return;
     activeGroupPopup?.close();
 
-    const nowValue = h('span', { text: displayNameFor(group.now || '—'), title: group.now || '' });
+    const nowValue = h('span', { text: displayNameFor(group.now || '—'), title: group.now || '', 'data-i18n-skip': 'true' });
     const testBtn = h('button', {
       class: 'chip-btn gp-test-btn',
       type: 'button',
@@ -324,7 +324,11 @@ export function renderProxies(container, ctx) {
         const type = String(proxies[name]?.type || '').toLowerCase();
         return String(name).toLowerCase().includes(q) || type.includes(q);
       });
-      countLabel.textContent = `共 ${all.length} 个${q ? ` · 匹配 ${visible.length}` : ''}`;
+      countLabel.replaceChildren(
+        h('span', { text: q ? '匹配 ' : '共 ' }),
+        h('span', { 'data-i18n-skip': 'true', text: String(visible.length) }),
+        h('span', { text: ' 个节点' }),
+      );
       if (visible.length === 0) {
         listEl.replaceChildren(h('div', { class: 'geo-empty gp-empty', text: '没有匹配的节点' }));
         return;
@@ -777,7 +781,7 @@ export function renderProxies(container, ctx) {
     chipStrip.addEventListener('pointerup', endDrag);
     chipStrip.addEventListener('pointercancel', endDrag);
     const nowWrap = h('div', { class: 'pti-now' }, h('span', { class: 'pti-label', text: '当前：' }));
-    const nowName = h('span', { class: 'pti-now-name', text: '—' });
+    const nowName = h('span', { class: 'pti-now-name', text: '—', 'data-i18n-skip': 'true' });
     nowWrap.append(nowName);
     const testBtn = h('button', { class: 'pti-test-btn', type: 'button', title: '测试当前组延迟' });
     testBtn.addEventListener('click', (e) => {
@@ -887,6 +891,12 @@ export function renderProxies(container, ctx) {
     }
   }
 
+  function setSummaryItems(parts) {
+    refs.summary.replaceChildren(
+      ...parts.map(([text, skip]) => h('span', { text: String(text), ...(skip ? { 'data-i18n-skip': 'true' } : {}) })),
+    );
+  }
+
   function renderTabsView() {
     for (const btn of refs.layoutSwitch.querySelectorAll('[data-proxy-layout]')) {
       btn.classList.toggle('active', btn.dataset.proxyLayout === 'tabs');
@@ -905,7 +915,7 @@ export function renderProxies(container, ctx) {
       shell.chipStrip.replaceChildren();
       shell.chipNamesSig = '';
       shell.membersEl.replaceChildren(emptyState('globe', '暂无代理组', '在配置文件中添加 proxy-groups 后即可在这里管理节点。'));
-      refs.summary.textContent = '0 个代理组';
+      setSummaryItems([['0', true], ['个代理组', false]]);
       return;
     }
     if (!groups.some((g) => g.name === activeTabName)) {
@@ -952,7 +962,15 @@ export function renderProxies(container, ctx) {
       const type = String(proxies[name]?.type || '').toLowerCase();
       return String(name).toLowerCase().includes(q) || type.includes(q);
     });
-    refs.summary.textContent = `${formatNumber(groups.length)} 个代理组 · 当前「${group.name}」${formatNumber(members.length)} / ${allMembers.length} 个节点`;
+    setSummaryItems([
+      [formatNumber(groups.length), true],
+      ['个代理组', false],
+      ['·', true],
+      ['当前', false],
+      [group.name, true],
+      [`${formatNumber(members.length)} / ${formatNumber(allMembers.length)}`, true],
+      ['个节点', false],
+    ]);
 
     const infoSig = `${group.name}|${group.type}|${group.now}|${group.fixed ? 1 : 0}|${unfixing.has(group.name) ? 1 : 0}`;
     if (shell.infoSig !== infoSig) {
@@ -961,7 +979,7 @@ export function renderProxies(container, ctx) {
       const flag = group.now ? flagIconElement(group.now, { className: 'group-flag' }) : null;
       shell.nowWrap.replaceChildren(h('span', { class: 'pti-label', text: '当前：' }));
       if (flag) shell.nowWrap.append(flag);
-      shell.nowName = h('span', { class: 'pti-now-name', text: group.now ? displayNameFor(group.now) : '—', title: group.now || '' });
+      shell.nowName = h('span', { class: 'pti-now-name', text: group.now ? displayNameFor(group.now) : '—', title: group.now || '', 'data-i18n-skip': 'true' });
       shell.nowWrap.append(shell.nowName);
       shell.actionsWrap.replaceChildren(
         ...(group.fixed
@@ -1112,7 +1130,13 @@ export function renderProxies(container, ctx) {
       cards.push(entry.el);
     }
 
-    refs.summary.textContent = `${formatNumber(visibleGroups)} 个代理组 · ${formatNumber(q ? visibleNodeNames.size : totalNodes)} 个节点`;
+    setSummaryItems([
+      [formatNumber(visibleGroups), true],
+      ['个代理组', false],
+      ['·', true],
+      [formatNumber(q ? visibleNodeNames.size : totalNodes), true],
+      ['个节点', false],
+    ]);
     syncToggleAllButton();
     if (cards.length === 0) {
       delete refs.groups.dataset.layoutKey;
@@ -1172,7 +1196,7 @@ export function renderProxies(container, ctx) {
         }
       }
       if (Object.keys(proxies).length === 0) {
-        refs.summary.textContent = '不可用';
+        setSummaryItems([['不可用', false]]);
         refs.groups.replaceChildren(
           emptyState(
             'globe',

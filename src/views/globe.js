@@ -1,13 +1,24 @@
 import { icon } from '../icons.js';
-import { readCache, fetchShared } from '../page-cache.js';
+import { readCache, writeCache } from '../page-cache.js';
 import { decodeLandPoints } from '../world-data.js';
-import { countryCodeForNode, flagEmojiForCode, geoForCountry } from '../country-geo.js';
+import { countryCodeForNode, flagEmojiForCode, geoForCountry } from '../country-geo.js?v=2026122809';
 import { h, openModal, toast } from '../ui.js?v=20261225-1';
-import { t, tf, getLanguage } from '../i18n.js?v=2026122716';
-import { DEFAULT_TEST_URL, delayLabel, delayTone, lastDelay, proxyCapabilityTags } from '../utils.js';
+import { t, tf, getLanguage } from '../i18n.js?v=2026122806';
+import { DEFAULT_TEST_URL, delayLabel, delayTone, lastDelay, proxyCapabilityTags } from '../utils.js?v=2026122809';
 
 const BUILTIN_NODES = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE', 'GLOBAL']);
-const BUILTIN_TYPES = new Set(['Direct', 'Reject', 'RejectDrop', 'Pass', 'Compatible', 'PassRule', 'Selector', 'URLTest', 'Fallback', 'LoadBalance']);
+const BUILTIN_TYPES = new Set(['Direct', 'Reject', 'RejectDrop', 'Pass', 'Compatible', 'PassRule', 'Selector', 'URLTest', 'Fallback', 'LoadBalance', 'Smart', 'Relay']);
+
+function hasNonEmptyMap(value) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0);
+}
+
+function hasUsableProxies(value) {
+  if (!hasNonEmptyMap(value)) return false;
+  return Object.entries(value).some(
+    ([name, p]) => p && typeof p === 'object' && !Array.isArray(p.all) && !BUILTIN_NODES.has(name) && !BUILTIN_TYPES.has(p.type),
+  );
+}
 
 function flagBadge(code) {
   const wrap = h('span', { class: 'gn-flag' });
@@ -56,7 +67,7 @@ let cachedGlobeAutoRotate = true;
 let cachedGlobeCam = null;
 
 export function primeGlobeCache(proxies) {
-  if (proxies && typeof proxies === 'object') cachedGlobeProxies = proxies;
+  if (hasUsableProxies(proxies)) cachedGlobeProxies = proxies;
 }
 
 export function renderGlobe(container, ctx) {
@@ -189,12 +200,20 @@ export function renderGlobe(container, ctx) {
   let viewMode = cachedGlobeViewMode;
   let autoRotate = cachedGlobeAutoRotate;
   let filterCode = '';
+  let loadError = '';
+  let loadingNodes = false;
+  let loadSeq = 0;
   let showRegionBadges = true;
   try {
     showRegionBadges = localStorage.getItem('concord.dashboard.globe.regionBadges') !== '0';
   } catch {}
   let regionBadgeHits = [];
   let projectRegionPoint = null;
+  const domBadgePool = new Map();
+  const landBucketXY = [[], [], []];
+  let cachedHaloGrad = null;
+  let cachedOceanGrad = null;
+  let cachedGradKey = '';
 
   function regionBadgesLabel() {
     return getLanguage() === 'en' ? 'Region counts' : '地区数量';
@@ -251,6 +270,9 @@ export function renderGlobe(container, ctx) {
   let canvasH = 600;
 
   const ctx2d = refs.canvas.getContext('2d');
+  // DOM overlay layer for region badges: GPU compositor translates cached layers, no per-frame fillText glyph snapping.
+  const badgeLayer = h('div', { class: 'globe-badges-layer', 'data-region-badges-layer': '1' });
+  refs.canvas.insertAdjacentElement('afterend', badgeLayer);
 
   function countryLabelOf(node) {
     const geo = geoForCountry(node.code);
@@ -391,6 +413,21 @@ export function renderGlobe(container, ctx) {
     const countries = new Set(nodes.filter((n) => n.baseLat != null).map((n) => n.code)).size;
     const activeNodes = nodes.filter((n) => n.activeCount > 0).length;
     refs.stats.innerHTML = '';
+    if (nodes.length === 0 && (loadingNodes || loadError)) {
+      if (loadingNodes) {
+        refs.stats.append(h('span', { class: 'stat-chip', text: t('正在加载节点…') }));
+      } else {
+        const retryChip = h('button', {
+          type: 'button',
+          class: 'stat-chip globe-retry-chip',
+          text: t('节点加载失败 · 点击重试'),
+          title: loadError,
+        });
+        retryChip.addEventListener('click', () => { loadData(); });
+        refs.stats.append(retryChip);
+      }
+      return;
+    }
     const chips = [
       tf('{n} 个节点', { n: nodes.length }),
       tf('覆盖 {n} 个地区', { n: countries }),
@@ -409,10 +446,6 @@ export function renderGlobe(container, ctx) {
   }
 
   function renderRegions() {
-    if (nodes.length === 0) {
-      refs.regions.replaceChildren();
-      return;
-    }
     const counts = new Map();
     for (const n of nodes) {
       if (!n.code || n.code === 'ZZ' || n.baseLat == null) continue;
@@ -481,6 +514,36 @@ export function renderGlobe(container, ctx) {
       refs.empty.textContent = '没有匹配的节点';
     } else if (nodes.length === 0) {
       refs.empty.hidden = true;
+    }
+    if (nodes.length === 0) {
+      listRowPool.clear();
+      const box = h('div', { class: 'geo-empty globe-load-state' });
+      if (loadingNodes && !loadError) {
+        box.append(
+          h('div', { class: 'gls-title', text: '正在从核心加载节点…' }),
+          h('div', { class: 'gls-sub', text: '节点较多时可能需要十几秒，请稍候' }),
+        );
+      } else {
+        const failed = Boolean(loadError);
+        const retryBtn = h('button', {
+          type: 'button',
+          class: 'btn primary gls-retry-btn',
+          text: failed ? '重新加载' : '刷新重试',
+        });
+        retryBtn.addEventListener('click', () => { loadData(); });
+        box.append(
+          h('div', { class: 'gls-title', text: failed ? '获取节点列表失败' : '核心未返回可用代理节点' }),
+          h('div', {
+            class: 'gls-sub',
+            text: failed
+              ? `${loadError}。节点数据较大时可能超时或连接中断，请点击下方按钮重试。`
+              : '当前 /proxies 未返回独立代理节点，请确认核心配置已正常加载，或点击重试。',
+          }),
+          retryBtn,
+        );
+      }
+      refs.list.replaceChildren(box);
+      return;
     }
     const frag = document.createDocumentFragment();
     const activeKeys = new Set(visible.map((n) => n.name));
@@ -706,7 +769,8 @@ export function renderGlobe(container, ctx) {
 
   function drawScene(now) {
     if (destroyed) return;
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    // Advance rotation by real elapsed wall time (cap only for tab-background jumps, not normal slow frames).
+    const dt = Math.min(0.25, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
 
     const dpr = refs.canvas.width / canvasW || 1;
@@ -765,9 +829,7 @@ export function renderGlobe(container, ctx) {
     } else {
       draw2D(ctx, now / 1000, dark, accent);
     }
-    if (showRegionBadges && projectRegionPoint) {
-      drawRegionBadges(ctx, dark, accent);
-    }
+    drawRegionBadges();
 
     rafId = requestAnimationFrame(drawScene);
   }
@@ -795,28 +857,34 @@ export function renderGlobe(container, ctx) {
       return project3(Math.cos(lr) * Math.sin(or), Math.sin(lr), Math.cos(lr) * Math.cos(or));
     };
 
-    // Atmosphere halo
-    const halo = ctx.createRadialGradient(cx, cy, R * 0.88, cx, cy, R * 1.24);
-    halo.addColorStop(0, dark ? 'rgba(111, 180, 255, 0)' : 'rgba(47, 124, 246, 0)');
-    halo.addColorStop(0.62, dark ? 'rgba(111, 180, 255, 0.16)' : 'rgba(47, 124, 246, 0.14)');
-    halo.addColorStop(1, 'rgba(47, 124, 246, 0)');
-    ctx.fillStyle = halo;
+    // Atmosphere halo and sphere body gradients cached until geometry/theme changes.
+    const gradKey = `${Math.round(cx)}|${Math.round(cy)}|${R.toFixed(2)}|${dark ? 1 : 0}`;
+    if (gradKey !== cachedGradKey || !cachedHaloGrad || !cachedOceanGrad) {
+      const halo = ctx.createRadialGradient(cx, cy, R * 0.88, cx, cy, R * 1.24);
+      halo.addColorStop(0, dark ? 'rgba(111, 180, 255, 0)' : 'rgba(47, 124, 246, 0)');
+      halo.addColorStop(0.62, dark ? 'rgba(111, 180, 255, 0.16)' : 'rgba(47, 124, 246, 0.14)');
+      halo.addColorStop(1, 'rgba(47, 124, 246, 0)');
+      cachedHaloGrad = halo;
+
+      const ocean = ctx.createRadialGradient(cx - R * 0.32, cy - R * 0.34, R * 0.08, cx, cy, R);
+      if (dark) {
+        ocean.addColorStop(0, '#1a2d4c');
+        ocean.addColorStop(0.65, '#101b2e');
+        ocean.addColorStop(1, '#09111e');
+      } else {
+        ocean.addColorStop(0, '#ffffff');
+        ocean.addColorStop(0.72, '#eef5ff');
+        ocean.addColorStop(1, '#dbe9fc');
+      }
+      cachedOceanGrad = ocean;
+      cachedGradKey = gradKey;
+    }
+    ctx.fillStyle = cachedHaloGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, R * 1.24, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sphere body
-    const ocean = ctx.createRadialGradient(cx - R * 0.32, cy - R * 0.34, R * 0.08, cx, cy, R);
-    if (dark) {
-      ocean.addColorStop(0, '#1a2d4c');
-      ocean.addColorStop(0.65, '#101b2e');
-      ocean.addColorStop(1, '#09111e');
-    } else {
-      ocean.addColorStop(0, '#ffffff');
-      ocean.addColorStop(0.72, '#eef5ff');
-      ocean.addColorStop(1, '#dbe9fc');
-    }
-    ctx.fillStyle = ocean;
+    ctx.fillStyle = cachedOceanGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.fill();
@@ -846,33 +914,34 @@ export function renderGlobe(container, ctx) {
     ctx.arc(cx, cy, R - 0.5, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Land dots in 3 depth buckets (batched fill per bucket)
+    // Land dots in 3 depth buckets (reuse coordinate arrays, zero Path2D allocation per frame)
     const dotSize = Math.max(1.15, Math.min(3.2, 1.65 * Math.sqrt(zoom)));
     const half = dotSize / 2;
     const dotColors = dark
       ? ['rgba(125, 190, 255, 0.88)', 'rgba(105, 170, 245, 0.62)', 'rgba(95, 150, 225, 0.38)']
       : ['rgba(56, 98, 165, 0.78)', 'rgba(72, 115, 180, 0.52)', 'rgba(95, 138, 200, 0.30)'];
-    const paths = [new Path2D(), new Path2D(), new Path2D()];
+    const b0 = landBucketXY[0], b1 = landBucketXY[1], b2 = landBucketXY[2];
+    b0.length = 0; b1.length = 0; b2.length = 0;
     for (let i = 0; i < landCount; i++) {
       const vx = landVec[i * 3];
       const vy = landVec[i * 3 + 1];
       const vz = landVec[i * 3 + 2];
       const x1 = vx * cosY + vz * sinY;
       const z1 = -vx * sinY + vz * cosY;
-      if (z1 < -sinX) {
-        // Quick reject check still needs y2/z2 for exact front test; compute fully below
-      }
       const y2 = vy * cosX - z1 * sinX;
       const z2 = vy * sinX + z1 * cosX;
       if (z2 <= 0.02) continue;
       const sx = cx + x1 * R;
       const sy = cy - y2 * R;
-      const bucket = z2 > 0.62 ? 0 : z2 > 0.24 ? 1 : 2;
-      paths[bucket].rect(sx - half, sy - half, dotSize, dotSize);
+      const bucket = z2 > 0.62 ? b0 : z2 > 0.24 ? b1 : b2;
+      bucket.push(sx - half, sy - half);
     }
     for (let b = 0; b < 3; b++) {
+      const arr = landBucketXY[b];
       ctx.fillStyle = dotColors[b];
-      ctx.fill(paths[b]);
+      ctx.beginPath();
+      for (let j = 0; j < arr.length; j += 2) ctx.rect(arr[j], arr[j + 1], dotSize, dotSize);
+      ctx.fill();
     }
 
     // Active arcs (great-circle lifted above surface)
@@ -915,7 +984,13 @@ export function renderGlobe(container, ctx) {
     drawMarkers(ctx, (n) => project3(n.vx, n.vy, n.vz), (n) => 1.03 * R * (zoom / Math.max(0.0001, R)) * 1, dark, accent, true);
   }
 
-  function drawRegionBadges(ctx, dark, accent) {
+  function drawRegionBadges() {
+    if (!showRegionBadges || !projectRegionPoint) {
+      badgeLayer.style.display = 'none';
+      return;
+    }
+    badgeLayer.style.display = '';
+
     const groups = new Map();
     for (const n of nodes) {
       if (!n.code || n.code === 'ZZ' || n.baseLat == null) continue;
@@ -923,66 +998,88 @@ export function renderGlobe(container, ctx) {
       if (!groups.has(n.code)) groups.set(n.code, { code: n.code, zh: n.countryZh, count: 0, lat: n.baseLat, lon: n.baseLon });
       groups.get(n.code).count += 1;
     }
-    if (groups.size === 0) return;
 
-    const fontLabel = '600 11px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-    const fontCount = '800 11.5px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
     const pillH = 24;
-    const candidates = [];
-    ctx.save();
+    const seenCodes = new Set();
+    let idx = 0;
     for (const item of groups.values()) {
+      const order = idx++;
       const [sx, sy, z] = projectRegionPoint(item.lat, item.lon);
-      if (viewMode === '3d' && z <= 0.16) continue;
-      if (sx < 12 || sx > canvasW - 12 || sy < 48 || sy > canvasH - 10) continue;
+      const limbAlpha = viewMode === '3d' ? Math.max(0, Math.min(1, (z - 0.08) / 0.14)) : 1;
+      const edgeDist = Math.min(sx - 14, canvasW - 14 - sx, sy - 46, canvasH - 22 - sy);
+      const edgeAlpha = edgeDist > 0 ? Math.max(0, Math.min(1, edgeDist / 20)) : 0;
+      const alpha = limbAlpha * edgeAlpha;
+
+      if (alpha <= 0.02 || groups.size === 0) {
+        const existing = domBadgePool.get(item.code);
+        if (existing && existing.lastDisp !== 'none') {
+          existing.el.style.display = 'none';
+          existing.lastDisp = 'none';
+        }
+        continue;
+      }
+
+      let entry = domBadgePool.get(item.code);
+      if (!entry) {
+        const labelEl = h('span', { class: 'gcp-label' });
+        const numEl = h('span', { class: 'gcp-num' });
+        const el = h(
+          'button',
+          { type: 'button', class: 'globe-count-pill', style: 'display: none', dataset: { regionBadge: item.code } },
+          h('span', { class: 'gcp-dot' }),
+          labelEl,
+          numEl,
+        );
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleRegionFilter(item.code);
+        });
+        badgeLayer.append(el);
+        entry = { el, labelEl, numEl, textKey: '', w: 60, lastTr: '', lastOp: '', lastDisp: 'none', lastZ: -1, lastPe: '', activeFlag: null };
+        domBadgePool.set(item.code, entry);
+      }
+
       const label = getLanguage() === 'en' ? item.code : String(geoForCountry(item.code)?.[2] || item.zh).replace(/^中国/, '');
-      ctx.font = fontLabel;
-      const lw = ctx.measureText(label).width;
-      ctx.font = fontCount;
-      const cw = ctx.measureText(String(item.count)).width;
-      const w = Math.ceil(17 + lw + 6 + cw + 10);
-      const x = Math.max(w / 2 + 16, Math.min(canvasW - w / 2 - 16, sx)) - w / 2;
-      const topY = Math.max(56, Math.min(canvasH - 44 - pillH, sy - 34));
-      candidates.push({ x, y: topY, w, h: pillH, label, count: String(item.count), countW: cw, lw, code: item.code, pri: (filterCode === item.code ? 1000 : 0) + item.count * 10 });
+      const countStr = String(item.count);
+      const textKey = `${label}|${countStr}`;
+      if (entry.textKey !== textKey) {
+        entry.labelEl.textContent = label;
+        entry.numEl.textContent = countStr;
+        entry.el.title = `${label} ${countStr}`;
+        entry.textKey = textKey;
+        // Measure once per content change (offsetWidth includes padding), cached across frames.
+        const prevDisp = entry.el.style.display;
+        entry.el.style.display = '';
+        entry.w = entry.el.offsetWidth || Math.ceil(label.length * 12 + countStr.length * 8 + 34);
+        if (prevDisp === 'none') entry.el.style.display = 'none';
+      }
+      const isActive = filterCode === item.code;
+      if (entry.activeFlag !== isActive) {
+        entry.el.classList.toggle('active', isActive);
+        entry.activeFlag = isActive;
+      }
+
+      seenCodes.add(item.code);
+      const w = entry.w;
+      const x = Math.max(16, Math.min(canvasW - w - 16, sx - w / 2));
+      const y = Math.max(56, Math.min(canvasH - 44 - pillH, sy - 34));
+      const tr = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+      if (tr !== entry.lastTr) { entry.el.style.transform = tr; entry.lastTr = tr; }
+      const op = alpha.toFixed(3);
+      if (op !== entry.lastOp) { entry.el.style.opacity = op; entry.lastOp = op; }
+      if (entry.lastDisp !== '') { entry.el.style.display = ''; entry.lastDisp = ''; }
+      const zIndexVal = (filterCode === item.code ? 1000 : 0) + item.count * 10 + order;
+      if (zIndexVal !== entry.lastZ) { entry.el.style.zIndex = String(zIndexVal); entry.lastZ = zIndexVal; }
+      const pe = alpha > 0.5 ? 'auto' : 'none';
+      if (pe !== entry.lastPe) { entry.el.style.pointerEvents = pe; entry.lastPe = pe; }
     }
-    ctx.restore();
 
-    candidates.sort((a, b) => b.pri - a.pri);
-    const placed = [];
-    ctx.save();
-    for (const c of candidates) {
-      const overlap = placed.some(
-        (p) => !(c.x + c.w + 5 < p.x || c.x > p.x + p.w + 5 || c.y + c.h + 5 < p.y || c.y > p.y + p.h + 5),
-      );
-      if (overlap) continue;
-      placed.push(c);
-
-      ctx.save();
-      ctx.shadowColor = dark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(15, 30, 60, 0.14)';
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetY = 2;
-      ctx.fillStyle = dark ? 'rgba(20, 29, 45, 0.94)' : 'rgba(255, 255, 255, 0.96)';
-      ctx.beginPath();
-      ctx.roundRect(c.x, c.y, c.w, c.h, c.h / 2);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.arc(c.x + 10, c.y + c.h / 2, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      ctx.font = fontLabel;
-      ctx.fillStyle = dark ? 'rgba(232, 240, 252, 0.95)' : '#2b3548';
-      ctx.fillText(c.label, c.x + 17, c.y + c.h / 2 + 0.5);
-      ctx.font = fontCount;
-      ctx.fillStyle = accent;
-      ctx.fillText(c.count, c.x + 17 + c.lw + 6, c.y + c.h / 2 + 0.5);
-
-      regionBadgeHits.push({ x: c.x, y: c.y, w: c.w, h: c.h, code: c.code });
+    for (const [code, entry] of domBadgePool) {
+      if (!seenCodes.has(code) && entry.lastDisp !== 'none') {
+        entry.el.style.display = 'none';
+        entry.lastDisp = 'none';
+      }
     }
-    ctx.restore();
   }
 
   function drawMarkers(ctx, projectFn, _scale, dark, accent, is3d) {
@@ -1379,21 +1476,43 @@ export function renderGlobe(container, ctx) {
   });
 
   async function loadData() {
+    const seq = ++loadSeq;
+    loadingNodes = true;
+    loadError = '';
+    renderStats();
+    renderRegions();
+    if (nodes.length === 0) renderList();
+
     let proxies = null;
+    let lastErr = null;
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (destroyed || seq !== loadSeq) return;
       try {
-        proxies = await fetchShared('proxies', () => ctx.api.proxies({ timeout: 10_000 }), { ttl: attempt === 0 ? 2000 : 0 });
-        break;
+        // Dedicated long timeout: do not inherit another page's 8–10s shared
+        // in-flight request on cores with large /proxies payloads.
+        const result = await ctx.api.proxies({ timeout: 30_000 });
+        if (hasUsableProxies(result)) {
+          proxies = result;
+          break;
+        }
+        lastErr = new Error('核心返回的代理列表为空');
       } catch (e) {
+        lastErr = e;
         if (attempt === 1) console.warn('Globe proxies load failed after retry:', e);
-        if (attempt === 0) await new Promise((r) => setTimeout(r, 300));
+      }
+      if (attempt === 0 && !destroyed && seq === loadSeq) {
+        await new Promise((r) => setTimeout(r, 600));
       }
     }
-    if (destroyed) return;
+    if (destroyed || seq !== loadSeq) return;
+
     if (proxies) {
-      cachedGlobeProxies = proxies;
+      writeCache('proxies', proxies);
       const run = () => {
-        if (destroyed) return;
+        if (destroyed || seq !== loadSeq) return;
+        loadingNodes = false;
+        loadError = '';
+        cachedGlobeProxies = proxies;
         buildNodes(proxies);
         renderStats();
         renderRegions();
@@ -1402,19 +1521,26 @@ export function renderGlobe(container, ctx) {
       if (!ctx.deferDuringTransition?.(run, 'globe:load')) run();
       return;
     }
-    // Never blank out or error out when we already have nodes or a shared cache fallback.
-    const fallback = cachedGlobeProxies || readCache('proxies');
-    if (nodes.length === 0 && fallback) {
+
+    loadingNodes = false;
+    const fallback = [cachedGlobeProxies, readCache('proxies'), nodes.length ? proxyMap : null]
+      .find((item) => hasUsableProxies(item));
+    if (fallback) {
       cachedGlobeProxies = fallback;
+      loadError = '';
       buildNodes(fallback);
       renderStats();
       renderRegions();
       renderList();
-    } else if (nodes.length === 0) {
-      refs.stats.innerHTML = '';
-      refs.stats.append(h('span', { class: 'stat-chip', text: '节点加载失败' }));
-      toast('无法加载代理节点，请稍后重试', 'error');
+      toast('实时节点拉取超时，已先显示缓存节点。', 'info', { duration: 4000 });
+      return;
     }
+
+    loadError = String(lastErr?.message || '连接超时或无响应').replace(/[。.\s]+$/, '');
+    renderStats();
+    renderRegions();
+    renderList();
+    toast('无法加载代理节点，可点击重新加载重试', 'error', { duration: 5000 });
   }
 
   function applyConnSnap(snap) {
@@ -1473,14 +1599,15 @@ export function renderGlobe(container, ctx) {
   window.addEventListener('concord:languagechange', onLangChange);
 
   const initialGlobeProxies = cachedGlobeProxies || readCache('proxies');
-  if (initialGlobeProxies) {
+  if (hasUsableProxies(initialGlobeProxies)) {
     cachedGlobeProxies = initialGlobeProxies;
     buildNodes(initialGlobeProxies);
     applyConnSnap(readCache('connections'));
-    renderStats();
-    renderRegions();
-    renderList();
   }
+  loadingNodes = true;
+  renderStats();
+  renderRegions();
+  renderList();
   refs.hint.textContent = viewMode === '3d' ? '拖拽旋转 · 滚轮缩放 · 点击光点查看节点' : '拖拽平移 · 滚轮缩放 · 点击光点查看节点';
   loadData().then(() => pollConnections());
   const connTimer = window.setInterval(pollConnections, 4500);
@@ -1489,10 +1616,13 @@ export function renderGlobe(container, ctx) {
   return () => {
     cachedGlobeCam = { rotY, targetRotY, rotX, targetRotX, zoom, targetZoom, panX, targetPanX, panY, targetPanY };
     destroyed = true;
+    loadSeq++;
     cancelAnimationFrame(rafId);
     window.clearInterval(connTimer);
     window.clearTimeout(searchTimer);
     resizeObs.disconnect();
+    badgeLayer.remove();
+    domBadgePool.clear();
     window.removeEventListener('concord:languagechange', onLangChange);
   };
 }

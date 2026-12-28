@@ -1,3 +1,5 @@
+import { CITY_TERMS, ZH_REGIONS } from './city-regions.js?v=2026122809';
+
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
 const DEFAULT_TEST_URL = 'https://www.gstatic.com/generate_204';
 
@@ -145,51 +147,76 @@ export function displayNameFor(name) {
   return cleaned || text;
 }
 
-const REGION_TERMS = [
-  ['🇺🇸', ['united states', 'united-states', 'usa', 'america', 'american', 'us']],
-  ['🇭🇰', ['hong kong', 'hongkong', 'hk']],
-  ['🇸🇬', ['singapore', 'sg']],
-  ['🇯🇵', ['japan', 'jp']],
-  ['🇹🇼', ['taiwan', 'tw']],
-  ['🇰🇷', ['south korea', 'korea', 'kr']],
-  ['🇬🇧', ['united kingdom', 'england', 'britain', 'uk', 'gb']],
-  ['🇩🇪', ['germany', 'de']],
-  ['🇫🇷', ['france', 'fr']],
-  ['🇳🇱', ['netherlands', 'holland', 'nl']],
-  ['🇨🇦', ['canada', 'ca']],
-  ['🇦🇺', ['australia', 'au']],
-  ['🇳🇿', ['new zealand', 'nz']],
-  ['🇷🇺', ['russia', 'ru']],
-  ['🇹🇷', ['turkey', 'turkiye', 'tr']],
-  ['🇮🇳', ['india']],
-  ['🇮🇩', ['indonesia']],
-  ['🇲🇾', ['malaysia']],
-  ['🇵🇭', ['philippines']],
-  ['🇹🇭', ['thailand']],
-  ['🇻🇳', ['vietnam']],
-  ['🇧🇷', ['brazil', 'br']],
-  ['🇦🇷', ['argentina', 'ar']],
-  ['🇲🇽', ['mexico', 'mx']],
-  ['🇪🇸', ['spain', 'es']],
-  ['🇮🇹', ['italy']],
-  ['🇸🇪', ['sweden', 'se']],
-  ['🇫🇮', ['finland', 'fi']],
-  ['🇵🇱', ['poland', 'pl']],
-  ['🇨🇭', ['switzerland', 'ch']],
-  ['🇦🇪', ['united arab emirates', 'uae']],
-  ['🇿🇦', ['south africa', 'za']],
-  ['🇮🇪', ['ireland', 'ie']],
-  ['🇮🇸', ['iceland', 'is']],
-  ['🇳🇴', ['norway', 'no']],
-  ['🇩🇰', ['denmark', 'dk']],
-  ['🇨🇿', ['czech', 'cz']],
-  ['🇦🇹', ['austria']],
-  ['🇧🇪', ['belgium', 'be']],
-  ['🇵🇹', ['portugal', 'pt']],
-  ['🇬🇷', ['greece', 'gr']],
-  ['🇮🇱', ['israel', 'il']],
+export const REGION_TERMS = [
+  ['🇺🇸', ['united states', 'united-states', 'usa', 'america', 'american', 'us', 'los angeles', 'san jose', 'san francisco', 'new york', 'chicago', 'seattle', 'dallas', 'ashburn', 'silicon valley', 'lax', 'sjc', 'sfo', 'jfk', 'ewr', 'ord', 'iad', 'atl', 'dfw', 'mia', 'lga', 'bos']],
+  ['🇭🇰', ['hong kong', 'hongkong', 'hk', 'hkg']],
+  ['🇸🇬', ['singapore', 'sg', 'sgp', 'sin']],
+  ['🇯🇵', ['japan', 'jp', 'tokyo', 'osaka', 'nrt', 'hnd', 'kix']],
+  ['🇹🇼', ['taiwan', 'tw', 'taipei', 'tpe']],
+  ['🇰🇷', ['south korea', 'korea', 'kr', 'seoul', 'busan', 'icn', 'gmp']],
+  ['🇬🇧', ['united kingdom', 'england', 'britain', 'uk', 'gb', 'london', 'manchester', 'lhr', 'lgw']],
+  ['🇩🇪', ['germany', 'de', 'frankfurt', 'munich', 'berlin', 'fra', 'muc', 'dus']],
+  ['🇫🇷', ['france', 'fr', 'paris', 'cdg', 'ory']],
+  ['🇳🇱', ['netherlands', 'holland', 'nl', 'amsterdam', 'ams']],
+  ['🇨🇦', ['canada', 'ca', 'toronto', 'vancouver', 'montreal', 'yyz', 'yvr', 'yul']],
+  ['🇦🇺', ['australia', 'au', 'sydney', 'melbourne', 'syd', 'mel']],
+  ['🇳🇿', ['new zealand', 'nz', 'auckland', 'akl']],
+  ['🇷🇺', ['russia', 'ru', 'moscow', 'saint petersburg']],
+  ['🇹🇷', ['turkey', 'turkiye', 'tr', 'istanbul']],
+  ['🇮🇳', ['india', 'mumbai', 'new delhi', 'bom', 'del']],
+  ['🇮🇩', ['indonesia', 'jakarta', 'cgk']],
+  ['🇲🇾', ['malaysia', 'kuala lumpur', 'kul']],
+  ['🇵🇭', ['philippines', 'manila', 'mnl']],
+  ['🇹🇭', ['thailand', 'bangkok', 'bkk']],
+  ['🇻🇳', ['vietnam', 'hanoi', 'ho chi minh', 'han', 'sgn']],
+  ['🇧🇷', ['brazil', 'br', 'sao paulo', 'rio de janeiro']],
+  ['🇦🇷', ['argentina', 'ar', 'buenos aires']],
+  ['🇲🇽', ['mexico', 'mx', 'mexico city']],
+  ['🇪🇸', ['spain', 'es', 'madrid', 'barcelona']],
+  ['🇮🇹', ['italy', 'milan', 'rome']],
+  ['🇸🇪', ['sweden', 'se', 'stockholm']],
+  ['🇫🇮', ['finland', 'fi', 'helsinki']],
+  ['🇵🇱', ['poland', 'pl', 'warsaw']],
+  ['🇨🇭', ['switzerland', 'ch', 'zurich', 'geneva']],
+  ['🇦🇪', ['united arab emirates', 'uae', 'dubai', 'dxb', 'abu dhabi']],
+  ['🇿🇦', ['south africa', 'za', 'johannesburg', 'cape town']],
+  ['🇮🇪', ['ireland', 'ie', 'dublin']],
+  ['🇮🇸', ['iceland', 'is', 'reykjavik']],
+  ['🇳🇴', ['norway', 'no', 'oslo']],
+  ['🇩🇰', ['denmark', 'dk', 'copenhagen']],
+  ['🇨🇿', ['czech', 'cz', 'prague']],
+  ['🇦🇹', ['austria', 'vienna']],
+  ['🇧🇪', ['belgium', 'be', 'brussels']],
+  ['🇵🇹', ['portugal', 'pt', 'lisbon']],
+  ['🇬🇷', ['greece', 'gr', 'athens']],
+  ['🇮🇱', ['israel', 'il', 'tel aviv']],
   ['🇸🇦', ['saudi arabia', 'saudi']],
+  ['🇨🇱', ['chile', 'santiago']],
+  ['🇨🇴', ['colombia', 'bogota']],
+  ['🇵🇪', ['peru', 'lima']],
+  ['🇰🇿', ['kazakhstan', 'almaty']],
 ];
+
+function flagEmojiForRegion(code) {
+  return String.fromCodePoint(...[...code].map((c) => c.codePointAt(0) - 65 + 0x1f1e6));
+}
+
+// Merge curated major-city names (Chinese + English) into the same flag
+// patterns so proxy-page flags and globe country matching stay consistent.
+for (const [code, terms] of [...ZH_REGIONS, ...Object.entries(CITY_TERMS)]) {
+  const flag = flagEmojiForRegion(code);
+  let entry = REGION_TERMS.find(([existingFlag]) => existingFlag === flag);
+  if (!entry) {
+    entry = [flag, []];
+    REGION_TERMS.push(entry);
+  }
+  const seen = new Set(entry[1]);
+  for (const term of terms) {
+    if (seen.has(term)) continue;
+    entry[1].push(term);
+    seen.add(term);
+  }
+}
 
 const ESCAPE_PATTERN = /[.*+?^${}()|[\]\\]/g;
 
@@ -199,7 +226,7 @@ const FLAG_PATTERNS = REGION_TERMS.map(([flag, terms]) => {
     .join('|');
   return {
     flag,
-    re: new RegExp(`(?:^|[^a-z])(?:${alternatives})(?![a-z])`, 'i'),
+    re: new RegExp(`(?<![a-z])(?:${alternatives})(?![a-z])`, 'i'),
   };
 });
 
@@ -207,10 +234,17 @@ export function flagForName(name) {
   const text = String(name ?? '');
   const explicit = text.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u);
   if (explicit) return explicit[0];
+  let best = null;
+  let bestLength = 0;
   for (const entry of FLAG_PATTERNS) {
-    if (entry.re.test(text)) return entry.flag;
+    const match = entry.re.exec(text);
+    // Longest match wins: "威尼斯" must be Venice/IT rather than "尼斯"/FR.
+    if (match && match[0].length > bestLength) {
+      best = entry.flag;
+      bestLength = match[0].length;
+    }
   }
-  return null;
+  return best;
 }
 
 export function lastDelay(proxy) {

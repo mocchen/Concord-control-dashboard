@@ -1,6 +1,6 @@
 import { icon } from '../icons.js';
 import { readCache, writeCache } from '../page-cache.js';
-import { flagIconElement } from '../flag-icon.js';
+import { flagIconElement } from '../flag-icon.js?v=2026122809';
 import { confirmDialog, emptyState, h, setButtonBusy, toast } from '../ui.js?v=20261225-1';
 import {
   delay,
@@ -10,7 +10,7 @@ import {
   formatNumber,
   formatSpeed,
   isAbortError,
-} from '../utils.js';
+} from '../utils.js?v=2026122809';
 
 function targetOf(connection) {
   const metadata = connection?.metadata ?? {};

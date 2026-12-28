@@ -1,4 +1,4 @@
-import { ClashApi, ApiError } from './api.js?v=2026122709';
+import { ClashApi, ApiError } from './api.js?v=2026122809';
 import { brandMark, icon } from './icons.js';
 import {
   getLanguage,
@@ -6,12 +6,12 @@ import {
   setLanguage,
   t,
   translateTree,
-} from './i18n.js?v=2026122716';
+} from './i18n.js?v=2026122806';
 import {
   apiDisplay,
   isAbortError,
   normalizeApiBase,
-} from './utils.js';
+} from './utils.js?v=2026122809';
 import {
   confirmDialog,
   h,
@@ -19,13 +19,13 @@ import {
   setButtonBusy,
   toast,
 } from './ui.js?v=20261225-1';
-import { renderDashboard } from './views/dashboard.js?v=2026122709';
-import { renderProxies } from './views/proxies.js?v=2026122709';
-import { renderGlobe, primeGlobeCache } from './views/globe.js?v=2026122710';
-import { renderConnections, primeConnectionsCache } from './views/connections.js?v=2026122573';
-import { renderLogs } from './views/logs.js?v=2026122569';
-import { primeRulesCache } from './views/rules.js?v=2026122559';
-import { renderTools, primeToolsSplitCache, primeToolsProvidersCache } from './views/tools.js?v=2026122715';
+import { renderDashboard } from './views/dashboard.js?v=2026122809';
+import { renderProxies } from './views/proxies.js?v=2026122809';
+import { renderGlobe, primeGlobeCache } from './views/globe.js?v=2026122809';
+import { renderConnections, primeConnectionsCache } from './views/connections.js?v=2026122809';
+import { renderLogs } from './views/logs.js?v=2026122809';
+import { primeRulesCache } from './views/rules.js?v=2026122809';
+import { renderTools, primeToolsSplitCache, primeToolsProvidersCache } from './views/tools.js?v=2026122809';
 
 const KEYS = {
   api: 'concord.dashboard.api',
@@ -876,7 +876,7 @@ function warmPageCaches() {
   api.rules({ timeout: 10000 }).then((list) => primeRulesCache(list)).catch(() => {});
   api.connections({ timeout: 10000 }).then((snap) => primeConnectionsCache(snap)).catch(() => {});
   Promise.allSettled([
-    api.proxies({ timeout: 10000 }),
+    api.proxies({ timeout: 20000 }),
     api.configs({ timeout: 10000 }),
   ]).then(([p, c]) => {
     if (p.status === 'fulfilled') {

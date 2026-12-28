@@ -1,4 +1,4 @@
-import { DEFAULT_TEST_URL } from './utils.js';
+import { DEFAULT_TEST_URL } from './utils.js?v=2026122809';
 
 export class ApiError extends Error {
   constructor(message, { status = 0, body = null, cause = null } = {}) {

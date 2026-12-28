@@ -1,0 +1,1202 @@
+# 虚拟城市识别演示配置（仅用于控制面板界面 / 地区识别测试）
+# 所有服务器均为 RFC 5737 文档保留地址 198.51.100.0/24，密码为虚构字符串，不存在任何真实服务器或凭据。
+# 默认规则为 MATCH,DIRECT；即使被临时加载，也不会把流量发往这些虚拟节点。
+#
+# 词表覆盖：92 个国家/地区
+# 预期结果：节点总数 130；命中并可定位 122 个；未命中 8 个；覆盖 92 个地区
+# 未命中节点：Mystery-Node 01、Night Owl 02、Unmapped-Node 03、未知节点 04、CN2 GIA专线 05、Nice Node 06、Split Tunnel 07、Victoria 08
+# 预期明细见同目录 city-recognition-demo.expected.json
+
+mixed-port: 7890
+allow-lan: false
+bind-address: "127.0.0.1"
+mode: rule
+log-level: warning
+ipv6: false
+
+proxies:
+  - name: "香港 01"
+    type: ss
+    server: 198.51.100.1
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "澳门 02"
+    type: ss
+    server: 198.51.100.2
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "台北 03"
+    type: ss
+    server: 198.51.100.3
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "上海 04"
+    type: ss
+    server: 198.51.100.4
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "东京 05"
+    type: ss
+    server: 198.51.100.5
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "首尔 06"
+    type: ss
+    server: 198.51.100.6
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "新加坡 07"
+    type: ss
+    server: 198.51.100.7
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "吉隆坡 08"
+    type: ss
+    server: 198.51.100.8
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "曼谷 09"
+    type: ss
+    server: 198.51.100.9
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "河内 10"
+    type: ss
+    server: 198.51.100.10
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "雅加达 11"
+    type: ss
+    server: 198.51.100.11
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "马尼拉 12"
+    type: ss
+    server: 198.51.100.12
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "孟买 13"
+    type: ss
+    server: 198.51.100.13
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "卡拉奇 14"
+    type: ss
+    server: 198.51.100.14
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "达卡 15"
+    type: ss
+    server: 198.51.100.15
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "加德满都 16"
+    type: ss
+    server: 198.51.100.16
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "科伦坡 17"
+    type: ss
+    server: 198.51.100.17
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "金边 18"
+    type: ss
+    server: 198.51.100.18
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "仰光 19"
+    type: ss
+    server: 198.51.100.19
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "万象 20"
+    type: ss
+    server: 198.51.100.20
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "乌兰巴托 21"
+    type: ss
+    server: 198.51.100.21
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "阿拉木图 22"
+    type: ss
+    server: 198.51.100.22
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "塔什干 23"
+    type: ss
+    server: 198.51.100.23
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "纽约 24"
+    type: ss
+    server: 198.51.100.24
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "多伦多 25"
+    type: ss
+    server: 198.51.100.25
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "墨西哥城 26"
+    type: ss
+    server: 198.51.100.26
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "圣保罗 27"
+    type: ss
+    server: 198.51.100.27
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "布宜诺斯艾利斯 28"
+    type: ss
+    server: 198.51.100.28
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "圣地亚哥 29"
+    type: ss
+    server: 198.51.100.29
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "波哥大 30"
+    type: ss
+    server: 198.51.100.30
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "利马 31"
+    type: ss
+    server: 198.51.100.31
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "加拉加斯 32"
+    type: ss
+    server: 198.51.100.32
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "蒙得维的亚 33"
+    type: ss
+    server: 198.51.100.33
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "巴拿马城 34"
+    type: ss
+    server: 198.51.100.34
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "哥斯达黎加 35"
+    type: ss
+    server: 198.51.100.35
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "圣胡安 36"
+    type: ss
+    server: 198.51.100.36
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "悉尼 37"
+    type: ss
+    server: 198.51.100.37
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "奥克兰 38"
+    type: ss
+    server: 198.51.100.38
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "伦敦 39"
+    type: ss
+    server: 198.51.100.39
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "都柏林 40"
+    type: ss
+    server: 198.51.100.40
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "法兰克福 41"
+    type: ss
+    server: 198.51.100.41
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "巴黎 42"
+    type: ss
+    server: 198.51.100.42
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "阿姆斯特丹 43"
+    type: ss
+    server: 198.51.100.43
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "布鲁塞尔 44"
+    type: ss
+    server: 198.51.100.44
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "卢森堡 45"
+    type: ss
+    server: 198.51.100.45
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "苏黎世 46"
+    type: ss
+    server: 198.51.100.46
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "维也纳 47"
+    type: ss
+    server: 198.51.100.47
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "马德里 48"
+    type: ss
+    server: 198.51.100.48
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "里斯本 49"
+    type: ss
+    server: 198.51.100.49
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "威尼斯 50"
+    type: ss
+    server: 198.51.100.50
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "斯德哥尔摩 51"
+    type: ss
+    server: 198.51.100.51
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "奥斯陆 52"
+    type: ss
+    server: 198.51.100.52
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "哥本哈根 53"
+    type: ss
+    server: 198.51.100.53
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "赫尔辛基 54"
+    type: ss
+    server: 198.51.100.54
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "雷克雅未克 55"
+    type: ss
+    server: 198.51.100.55
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "华沙 56"
+    type: ss
+    server: 198.51.100.56
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "布拉格 57"
+    type: ss
+    server: 198.51.100.57
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "布拉迪斯拉发 58"
+    type: ss
+    server: 198.51.100.58
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "布达佩斯 59"
+    type: ss
+    server: 198.51.100.59
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "布加勒斯特 60"
+    type: ss
+    server: 198.51.100.60
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "索非亚 61"
+    type: ss
+    server: 198.51.100.61
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "萨格勒布 62"
+    type: ss
+    server: 198.51.100.62
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "卢布尔雅那 63"
+    type: ss
+    server: 198.51.100.63
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "贝尔格莱德 64"
+    type: ss
+    server: 198.51.100.64
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "塔林 65"
+    type: ss
+    server: 198.51.100.65
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "里加 66"
+    type: ss
+    server: 198.51.100.66
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "维尔纽斯 67"
+    type: ss
+    server: 198.51.100.67
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "雅典 68"
+    type: ss
+    server: 198.51.100.68
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "利马索尔 69"
+    type: ss
+    server: 198.51.100.69
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "斯利马 70"
+    type: ss
+    server: 198.51.100.70
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "基辅 71"
+    type: ss
+    server: 198.51.100.71
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "莫斯科 72"
+    type: ss
+    server: 198.51.100.72
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "明斯克 73"
+    type: ss
+    server: 198.51.100.73
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "基希讷乌 74"
+    type: ss
+    server: 198.51.100.74
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "第比利斯 75"
+    type: ss
+    server: 198.51.100.75
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "埃里温 76"
+    type: ss
+    server: 198.51.100.76
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "巴库 77"
+    type: ss
+    server: 198.51.100.77
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "伊斯坦布尔 78"
+    type: ss
+    server: 198.51.100.78
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "特拉维夫 79"
+    type: ss
+    server: 198.51.100.79
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "迪拜 80"
+    type: ss
+    server: 198.51.100.80
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "利雅得 81"
+    type: ss
+    server: 198.51.100.81
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "多哈 82"
+    type: ss
+    server: 198.51.100.82
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "科威特城 83"
+    type: ss
+    server: 198.51.100.83
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "麦纳麦 84"
+    type: ss
+    server: 198.51.100.84
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "马斯喀特 85"
+    type: ss
+    server: 198.51.100.85
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "安曼 86"
+    type: ss
+    server: 198.51.100.86
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "开普敦 87"
+    type: ss
+    server: 198.51.100.87
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "开罗 88"
+    type: ss
+    server: 198.51.100.88
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "拉各斯 89"
+    type: ss
+    server: 198.51.100.89
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "内罗毕 90"
+    type: ss
+    server: 198.51.100.90
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "阿克拉 91"
+    type: ss
+    server: 198.51.100.91
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "卡萨布兰卡 92"
+    type: ss
+    server: 198.51.100.92
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Sapporo 93"
+    type: ss
+    server: 198.51.100.93
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Tokyo 94"
+    type: ss
+    server: 198.51.100.94
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "London 95"
+    type: ss
+    server: 198.51.100.95
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Venice 96"
+    type: ss
+    server: 198.51.100.96
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Brisbane 97"
+    type: ss
+    server: 198.51.100.97
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "布里斯本 98"
+    type: ss
+    server: 198.51.100.98
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "北爱尔兰 99"
+    type: ss
+    server: 198.51.100.99
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "白俄罗斯 100"
+    type: ss
+    server: 198.51.100.100
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "印度尼西亚 101"
+    type: ss
+    server: 198.51.100.101
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Boston 102"
+    type: ss
+    server: 198.51.100.102
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "New York 103"
+    type: ss
+    server: 198.51.100.103
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Sao Paulo 104"
+    type: ss
+    server: 198.51.100.104
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Mexico City 105"
+    type: ss
+    server: 198.51.100.105
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Cape Town 106"
+    type: ss
+    server: 198.51.100.106
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Seoul 107"
+    type: ss
+    server: 198.51.100.107
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Singapore 108"
+    type: ss
+    server: 198.51.100.108
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Bangkok 109"
+    type: ss
+    server: 198.51.100.109
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Dubai 110"
+    type: ss
+    server: 198.51.100.110
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Sydney 111"
+    type: ss
+    server: 198.51.100.111
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Zurich 112"
+    type: ss
+    server: 198.51.100.112
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Prague 113"
+    type: ss
+    server: 198.51.100.113
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Athens 114"
+    type: ss
+    server: 198.51.100.114
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Istanbul 115"
+    type: ss
+    server: 198.51.100.115
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Reykjavik 116"
+    type: ss
+    server: 198.51.100.116
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Dublin 117"
+    type: ss
+    server: 198.51.100.117
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Warsaw 118"
+    type: ss
+    server: 198.51.100.118
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Lisbon 119"
+    type: ss
+    server: 198.51.100.119
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "中国香港 120"
+    type: ss
+    server: 198.51.100.120
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "中国台湾 121"
+    type: ss
+    server: 198.51.100.121
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "中国澳门 122"
+    type: ss
+    server: 198.51.100.122
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Mystery-Node 01"
+    type: ss
+    server: 198.51.100.123
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Night Owl 02"
+    type: ss
+    server: 198.51.100.124
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Unmapped-Node 03"
+    type: ss
+    server: 198.51.100.125
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "未知节点 04"
+    type: ss
+    server: 198.51.100.126
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "CN2 GIA专线 05"
+    type: ss
+    server: 198.51.100.127
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Nice Node 06"
+    type: ss
+    server: 198.51.100.128
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Split Tunnel 07"
+    type: ss
+    server: 198.51.100.129
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+  - name: "Victoria 08"
+    type: ss
+    server: 198.51.100.130
+    port: 443
+    cipher: aes-128-gcm
+    password: "virtual-demo-password-not-real"
+    udp: true
+
+proxy-groups:
+  - name: "自动选择"
+    type: url-test
+    url: "http://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 50
+    proxies:
+      - "香港 01"
+      - "澳门 02"
+      - "台北 03"
+      - "上海 04"
+      - "东京 05"
+      - "首尔 06"
+      - "新加坡 07"
+      - "吉隆坡 08"
+      - "曼谷 09"
+      - "河内 10"
+      - "雅加达 11"
+      - "马尼拉 12"
+      - "孟买 13"
+      - "卡拉奇 14"
+      - "达卡 15"
+      - "加德满都 16"
+      - "科伦坡 17"
+      - "金边 18"
+      - "仰光 19"
+      - "万象 20"
+      - "乌兰巴托 21"
+      - "阿拉木图 22"
+      - "塔什干 23"
+      - "纽约 24"
+      - "多伦多 25"
+      - "墨西哥城 26"
+      - "圣保罗 27"
+      - "布宜诺斯艾利斯 28"
+      - "圣地亚哥 29"
+      - "波哥大 30"
+      - "利马 31"
+      - "加拉加斯 32"
+      - "蒙得维的亚 33"
+      - "巴拿马城 34"
+      - "哥斯达黎加 35"
+      - "圣胡安 36"
+      - "悉尼 37"
+      - "奥克兰 38"
+      - "伦敦 39"
+      - "都柏林 40"
+      - "法兰克福 41"
+      - "巴黎 42"
+      - "阿姆斯特丹 43"
+      - "布鲁塞尔 44"
+      - "卢森堡 45"
+      - "苏黎世 46"
+      - "维也纳 47"
+      - "马德里 48"
+      - "里斯本 49"
+      - "威尼斯 50"
+      - "斯德哥尔摩 51"
+      - "奥斯陆 52"
+      - "哥本哈根 53"
+      - "赫尔辛基 54"
+      - "雷克雅未克 55"
+      - "华沙 56"
+      - "布拉格 57"
+      - "布拉迪斯拉发 58"
+      - "布达佩斯 59"
+      - "布加勒斯特 60"
+      - "索非亚 61"
+      - "萨格勒布 62"
+      - "卢布尔雅那 63"
+      - "贝尔格莱德 64"
+      - "塔林 65"
+      - "里加 66"
+      - "维尔纽斯 67"
+      - "雅典 68"
+      - "利马索尔 69"
+      - "斯利马 70"
+      - "基辅 71"
+      - "莫斯科 72"
+      - "明斯克 73"
+      - "基希讷乌 74"
+      - "第比利斯 75"
+      - "埃里温 76"
+      - "巴库 77"
+      - "伊斯坦布尔 78"
+      - "特拉维夫 79"
+      - "迪拜 80"
+      - "利雅得 81"
+      - "多哈 82"
+      - "科威特城 83"
+      - "麦纳麦 84"
+      - "马斯喀特 85"
+      - "安曼 86"
+      - "开普敦 87"
+      - "开罗 88"
+      - "拉各斯 89"
+      - "内罗毕 90"
+      - "阿克拉 91"
+      - "卡萨布兰卡 92"
+      - "Sapporo 93"
+      - "Tokyo 94"
+      - "London 95"
+      - "Venice 96"
+      - "Brisbane 97"
+      - "布里斯本 98"
+      - "北爱尔兰 99"
+      - "白俄罗斯 100"
+      - "印度尼西亚 101"
+      - "Boston 102"
+      - "New York 103"
+      - "Sao Paulo 104"
+      - "Mexico City 105"
+      - "Cape Town 106"
+      - "Seoul 107"
+      - "Singapore 108"
+      - "Bangkok 109"
+      - "Dubai 110"
+      - "Sydney 111"
+      - "Zurich 112"
+      - "Prague 113"
+      - "Athens 114"
+      - "Istanbul 115"
+      - "Reykjavik 116"
+      - "Dublin 117"
+      - "Warsaw 118"
+      - "Lisbon 119"
+      - "中国香港 120"
+      - "中国台湾 121"
+      - "中国澳门 122"
+      - "Mystery-Node 01"
+      - "Night Owl 02"
+      - "Unmapped-Node 03"
+      - "未知节点 04"
+      - "CN2 GIA专线 05"
+      - "Nice Node 06"
+      - "Split Tunnel 07"
+      - "Victoria 08"
+  - name: "手动选择"
+    type: select
+    proxies:
+      - "自动选择"
+      - "香港 01"
+      - "澳门 02"
+      - "台北 03"
+      - "上海 04"
+      - "东京 05"
+      - "首尔 06"
+      - "新加坡 07"
+      - "吉隆坡 08"
+      - "曼谷 09"
+      - "河内 10"
+      - "雅加达 11"
+      - "马尼拉 12"
+      - "孟买 13"
+      - "卡拉奇 14"
+      - "达卡 15"
+      - "加德满都 16"
+      - "科伦坡 17"
+      - "金边 18"
+      - "仰光 19"
+      - "万象 20"
+      - "乌兰巴托 21"
+      - "阿拉木图 22"
+      - "塔什干 23"
+      - "纽约 24"
+      - "多伦多 25"
+      - "墨西哥城 26"
+      - "圣保罗 27"
+      - "布宜诺斯艾利斯 28"
+      - "圣地亚哥 29"
+      - "波哥大 30"
+      - "利马 31"
+      - "加拉加斯 32"
+      - "蒙得维的亚 33"
+      - "巴拿马城 34"
+      - "哥斯达黎加 35"
+      - "圣胡安 36"
+      - "悉尼 37"
+      - "奥克兰 38"
+      - "伦敦 39"
+      - "都柏林 40"
+      - "法兰克福 41"
+      - "巴黎 42"
+      - "阿姆斯特丹 43"
+      - "布鲁塞尔 44"
+      - "卢森堡 45"
+      - "苏黎世 46"
+      - "维也纳 47"
+      - "马德里 48"
+      - "里斯本 49"
+      - "威尼斯 50"
+      - "斯德哥尔摩 51"
+      - "奥斯陆 52"
+      - "哥本哈根 53"
+      - "赫尔辛基 54"
+      - "雷克雅未克 55"
+      - "华沙 56"
+      - "布拉格 57"
+      - "布拉迪斯拉发 58"
+      - "布达佩斯 59"
+      - "布加勒斯特 60"
+      - "索非亚 61"
+      - "萨格勒布 62"
+      - "卢布尔雅那 63"
+      - "贝尔格莱德 64"
+      - "塔林 65"
+      - "里加 66"
+      - "维尔纽斯 67"
+      - "雅典 68"
+      - "利马索尔 69"
+      - "斯利马 70"
+      - "基辅 71"
+      - "莫斯科 72"
+      - "明斯克 73"
+      - "基希讷乌 74"
+      - "第比利斯 75"
+      - "埃里温 76"
+      - "巴库 77"
+      - "伊斯坦布尔 78"
+      - "特拉维夫 79"
+      - "迪拜 80"
+      - "利雅得 81"
+      - "多哈 82"
+      - "科威特城 83"
+      - "麦纳麦 84"
+      - "马斯喀特 85"
+      - "安曼 86"
+      - "开普敦 87"
+      - "开罗 88"
+      - "拉各斯 89"
+      - "内罗毕 90"
+      - "阿克拉 91"
+      - "卡萨布兰卡 92"
+      - "Sapporo 93"
+      - "Tokyo 94"
+      - "London 95"
+      - "Venice 96"
+      - "Brisbane 97"
+      - "布里斯本 98"
+      - "北爱尔兰 99"
+      - "白俄罗斯 100"
+      - "印度尼西亚 101"
+      - "Boston 102"
+      - "New York 103"
+      - "Sao Paulo 104"
+      - "Mexico City 105"
+      - "Cape Town 106"
+      - "Seoul 107"
+      - "Singapore 108"
+      - "Bangkok 109"
+      - "Dubai 110"
+      - "Sydney 111"
+      - "Zurich 112"
+      - "Prague 113"
+      - "Athens 114"
+      - "Istanbul 115"
+      - "Reykjavik 116"
+      - "Dublin 117"
+      - "Warsaw 118"
+      - "Lisbon 119"
+      - "中国香港 120"
+      - "中国台湾 121"
+      - "中国澳门 122"
+      - "Mystery-Node 01"
+      - "Night Owl 02"
+      - "Unmapped-Node 03"
+      - "未知节点 04"
+      - "CN2 GIA专线 05"
+      - "Nice Node 06"
+      - "Split Tunnel 07"
+      - "Victoria 08"
+
+rules:
+  - "MATCH,DIRECT"

@@ -1,0 +1,1146 @@
+{
+  "description": "虚拟城市识别演示配置的预期识别结果；仅用于离线界面/地区识别验证。",
+  "source": "src/city-regions.js + src/country-geo.js",
+  "expected": {
+    "totalNodes": 130,
+    "matchedNodes": 122,
+    "unmatchedNodes": 8,
+    "regionCount": 92,
+    "regionCounts": {
+      "HK": 2,
+      "MO": 2,
+      "TW": 2,
+      "CN": 1,
+      "JP": 3,
+      "KR": 2,
+      "SG": 2,
+      "MY": 1,
+      "TH": 2,
+      "VN": 1,
+      "ID": 2,
+      "PH": 1,
+      "IN": 1,
+      "PK": 1,
+      "BD": 1,
+      "NP": 1,
+      "LK": 1,
+      "KH": 1,
+      "MM": 1,
+      "LA": 1,
+      "MN": 1,
+      "KZ": 1,
+      "UZ": 1,
+      "US": 3,
+      "CA": 1,
+      "MX": 2,
+      "BR": 2,
+      "AR": 1,
+      "CL": 1,
+      "CO": 1,
+      "PE": 1,
+      "VE": 1,
+      "UY": 1,
+      "PA": 1,
+      "CR": 1,
+      "PR": 1,
+      "AU": 4,
+      "NZ": 1,
+      "GB": 3,
+      "IE": 2,
+      "DE": 1,
+      "FR": 1,
+      "NL": 1,
+      "BE": 1,
+      "LU": 1,
+      "CH": 2,
+      "AT": 1,
+      "ES": 1,
+      "PT": 2,
+      "IT": 2,
+      "SE": 1,
+      "NO": 1,
+      "DK": 1,
+      "FI": 1,
+      "IS": 2,
+      "PL": 2,
+      "CZ": 2,
+      "SK": 1,
+      "HU": 1,
+      "RO": 1,
+      "BG": 1,
+      "HR": 1,
+      "SI": 1,
+      "RS": 1,
+      "EE": 1,
+      "LV": 1,
+      "LT": 1,
+      "GR": 2,
+      "CY": 1,
+      "MT": 1,
+      "UA": 1,
+      "RU": 1,
+      "BY": 2,
+      "MD": 1,
+      "GE": 1,
+      "AM": 1,
+      "AZ": 1,
+      "TR": 2,
+      "IL": 1,
+      "AE": 2,
+      "SA": 1,
+      "QA": 1,
+      "KW": 1,
+      "BH": 1,
+      "OM": 1,
+      "JO": 1,
+      "ZA": 2,
+      "EG": 1,
+      "NG": 1,
+      "KE": 1,
+      "GH": 1,
+      "MA": 1
+    },
+    "nodes": [
+      {
+        "name": "香港 01",
+        "kind": "representative",
+        "matched": true,
+        "code": "HK",
+        "regionZh": "香港",
+        "regionEn": "Hong Kong"
+      },
+      {
+        "name": "澳门 02",
+        "kind": "representative",
+        "matched": true,
+        "code": "MO",
+        "regionZh": "澳门",
+        "regionEn": "Macau"
+      },
+      {
+        "name": "台北 03",
+        "kind": "representative",
+        "matched": true,
+        "code": "TW",
+        "regionZh": "台湾",
+        "regionEn": "Taiwan"
+      },
+      {
+        "name": "上海 04",
+        "kind": "representative",
+        "matched": true,
+        "code": "CN",
+        "regionZh": "大陆",
+        "regionEn": "China"
+      },
+      {
+        "name": "东京 05",
+        "kind": "representative",
+        "matched": true,
+        "code": "JP",
+        "regionZh": "日本",
+        "regionEn": "Japan"
+      },
+      {
+        "name": "首尔 06",
+        "kind": "representative",
+        "matched": true,
+        "code": "KR",
+        "regionZh": "韩国",
+        "regionEn": "South Korea"
+      },
+      {
+        "name": "新加坡 07",
+        "kind": "representative",
+        "matched": true,
+        "code": "SG",
+        "regionZh": "新加坡",
+        "regionEn": "Singapore"
+      },
+      {
+        "name": "吉隆坡 08",
+        "kind": "representative",
+        "matched": true,
+        "code": "MY",
+        "regionZh": "马来西亚",
+        "regionEn": "Malaysia"
+      },
+      {
+        "name": "曼谷 09",
+        "kind": "representative",
+        "matched": true,
+        "code": "TH",
+        "regionZh": "泰国",
+        "regionEn": "Thailand"
+      },
+      {
+        "name": "河内 10",
+        "kind": "representative",
+        "matched": true,
+        "code": "VN",
+        "regionZh": "越南",
+        "regionEn": "Vietnam"
+      },
+      {
+        "name": "雅加达 11",
+        "kind": "representative",
+        "matched": true,
+        "code": "ID",
+        "regionZh": "印度尼西亚",
+        "regionEn": "Indonesia"
+      },
+      {
+        "name": "马尼拉 12",
+        "kind": "representative",
+        "matched": true,
+        "code": "PH",
+        "regionZh": "菲律宾",
+        "regionEn": "Philippines"
+      },
+      {
+        "name": "孟买 13",
+        "kind": "representative",
+        "matched": true,
+        "code": "IN",
+        "regionZh": "印度",
+        "regionEn": "India"
+      },
+      {
+        "name": "卡拉奇 14",
+        "kind": "representative",
+        "matched": true,
+        "code": "PK",
+        "regionZh": "巴基斯坦",
+        "regionEn": "Pakistan"
+      },
+      {
+        "name": "达卡 15",
+        "kind": "representative",
+        "matched": true,
+        "code": "BD",
+        "regionZh": "孟加拉国",
+        "regionEn": "Bangladesh"
+      },
+      {
+        "name": "加德满都 16",
+        "kind": "representative",
+        "matched": true,
+        "code": "NP",
+        "regionZh": "尼泊尔",
+        "regionEn": "Nepal"
+      },
+      {
+        "name": "科伦坡 17",
+        "kind": "representative",
+        "matched": true,
+        "code": "LK",
+        "regionZh": "斯里兰卡",
+        "regionEn": "Sri Lanka"
+      },
+      {
+        "name": "金边 18",
+        "kind": "representative",
+        "matched": true,
+        "code": "KH",
+        "regionZh": "柬埔寨",
+        "regionEn": "Cambodia"
+      },
+      {
+        "name": "仰光 19",
+        "kind": "representative",
+        "matched": true,
+        "code": "MM",
+        "regionZh": "缅甸",
+        "regionEn": "Myanmar"
+      },
+      {
+        "name": "万象 20",
+        "kind": "representative",
+        "matched": true,
+        "code": "LA",
+        "regionZh": "老挝",
+        "regionEn": "Laos"
+      },
+      {
+        "name": "乌兰巴托 21",
+        "kind": "representative",
+        "matched": true,
+        "code": "MN",
+        "regionZh": "蒙古",
+        "regionEn": "Mongolia"
+      },
+      {
+        "name": "阿拉木图 22",
+        "kind": "representative",
+        "matched": true,
+        "code": "KZ",
+        "regionZh": "哈萨克斯坦",
+        "regionEn": "Kazakhstan"
+      },
+      {
+        "name": "塔什干 23",
+        "kind": "representative",
+        "matched": true,
+        "code": "UZ",
+        "regionZh": "乌兹别克斯坦",
+        "regionEn": "Uzbekistan"
+      },
+      {
+        "name": "纽约 24",
+        "kind": "representative",
+        "matched": true,
+        "code": "US",
+        "regionZh": "美国",
+        "regionEn": "United States"
+      },
+      {
+        "name": "多伦多 25",
+        "kind": "representative",
+        "matched": true,
+        "code": "CA",
+        "regionZh": "加拿大",
+        "regionEn": "Canada"
+      },
+      {
+        "name": "墨西哥城 26",
+        "kind": "representative",
+        "matched": true,
+        "code": "MX",
+        "regionZh": "墨西哥",
+        "regionEn": "Mexico"
+      },
+      {
+        "name": "圣保罗 27",
+        "kind": "representative",
+        "matched": true,
+        "code": "BR",
+        "regionZh": "巴西",
+        "regionEn": "Brazil"
+      },
+      {
+        "name": "布宜诺斯艾利斯 28",
+        "kind": "representative",
+        "matched": true,
+        "code": "AR",
+        "regionZh": "阿根廷",
+        "regionEn": "Argentina"
+      },
+      {
+        "name": "圣地亚哥 29",
+        "kind": "representative",
+        "matched": true,
+        "code": "CL",
+        "regionZh": "智利",
+        "regionEn": "Chile"
+      },
+      {
+        "name": "波哥大 30",
+        "kind": "representative",
+        "matched": true,
+        "code": "CO",
+        "regionZh": "哥伦比亚",
+        "regionEn": "Colombia"
+      },
+      {
+        "name": "利马 31",
+        "kind": "representative",
+        "matched": true,
+        "code": "PE",
+        "regionZh": "秘鲁",
+        "regionEn": "Peru"
+      },
+      {
+        "name": "加拉加斯 32",
+        "kind": "representative",
+        "matched": true,
+        "code": "VE",
+        "regionZh": "委内瑞拉",
+        "regionEn": "Venezuela"
+      },
+      {
+        "name": "蒙得维的亚 33",
+        "kind": "representative",
+        "matched": true,
+        "code": "UY",
+        "regionZh": "乌拉圭",
+        "regionEn": "Uruguay"
+      },
+      {
+        "name": "巴拿马城 34",
+        "kind": "representative",
+        "matched": true,
+        "code": "PA",
+        "regionZh": "巴拿马",
+        "regionEn": "Panama"
+      },
+      {
+        "name": "哥斯达黎加 35",
+        "kind": "representative",
+        "matched": true,
+        "code": "CR",
+        "regionZh": "哥斯达黎加",
+        "regionEn": "Costa Rica"
+      },
+      {
+        "name": "圣胡安 36",
+        "kind": "representative",
+        "matched": true,
+        "code": "PR",
+        "regionZh": "波多黎各",
+        "regionEn": "Puerto Rico"
+      },
+      {
+        "name": "悉尼 37",
+        "kind": "representative",
+        "matched": true,
+        "code": "AU",
+        "regionZh": "澳大利亚",
+        "regionEn": "Australia"
+      },
+      {
+        "name": "奥克兰 38",
+        "kind": "representative",
+        "matched": true,
+        "code": "NZ",
+        "regionZh": "新西兰",
+        "regionEn": "New Zealand"
+      },
+      {
+        "name": "伦敦 39",
+        "kind": "representative",
+        "matched": true,
+        "code": "GB",
+        "regionZh": "英国",
+        "regionEn": "United Kingdom"
+      },
+      {
+        "name": "都柏林 40",
+        "kind": "representative",
+        "matched": true,
+        "code": "IE",
+        "regionZh": "爱尔兰",
+        "regionEn": "Ireland"
+      },
+      {
+        "name": "法兰克福 41",
+        "kind": "representative",
+        "matched": true,
+        "code": "DE",
+        "regionZh": "德国",
+        "regionEn": "Germany"
+      },
+      {
+        "name": "巴黎 42",
+        "kind": "representative",
+        "matched": true,
+        "code": "FR",
+        "regionZh": "法国",
+        "regionEn": "France"
+      },
+      {
+        "name": "阿姆斯特丹 43",
+        "kind": "representative",
+        "matched": true,
+        "code": "NL",
+        "regionZh": "荷兰",
+        "regionEn": "Netherlands"
+      },
+      {
+        "name": "布鲁塞尔 44",
+        "kind": "representative",
+        "matched": true,
+        "code": "BE",
+        "regionZh": "比利时",
+        "regionEn": "Belgium"
+      },
+      {
+        "name": "卢森堡 45",
+        "kind": "representative",
+        "matched": true,
+        "code": "LU",
+        "regionZh": "卢森堡",
+        "regionEn": "Luxembourg"
+      },
+      {
+        "name": "苏黎世 46",
+        "kind": "representative",
+        "matched": true,
+        "code": "CH",
+        "regionZh": "瑞士",
+        "regionEn": "Switzerland"
+      },
+      {
+        "name": "维也纳 47",
+        "kind": "representative",
+        "matched": true,
+        "code": "AT",
+        "regionZh": "奥地利",
+        "regionEn": "Austria"
+      },
+      {
+        "name": "马德里 48",
+        "kind": "representative",
+        "matched": true,
+        "code": "ES",
+        "regionZh": "西班牙",
+        "regionEn": "Spain"
+      },
+      {
+        "name": "里斯本 49",
+        "kind": "representative",
+        "matched": true,
+        "code": "PT",
+        "regionZh": "葡萄牙",
+        "regionEn": "Portugal"
+      },
+      {
+        "name": "威尼斯 50",
+        "kind": "representative",
+        "matched": true,
+        "code": "IT",
+        "regionZh": "意大利",
+        "regionEn": "Italy"
+      },
+      {
+        "name": "斯德哥尔摩 51",
+        "kind": "representative",
+        "matched": true,
+        "code": "SE",
+        "regionZh": "瑞典",
+        "regionEn": "Sweden"
+      },
+      {
+        "name": "奥斯陆 52",
+        "kind": "representative",
+        "matched": true,
+        "code": "NO",
+        "regionZh": "挪威",
+        "regionEn": "Norway"
+      },
+      {
+        "name": "哥本哈根 53",
+        "kind": "representative",
+        "matched": true,
+        "code": "DK",
+        "regionZh": "丹麦",
+        "regionEn": "Denmark"
+      },
+      {
+        "name": "赫尔辛基 54",
+        "kind": "representative",
+        "matched": true,
+        "code": "FI",
+        "regionZh": "芬兰",
+        "regionEn": "Finland"
+      },
+      {
+        "name": "雷克雅未克 55",
+        "kind": "representative",
+        "matched": true,
+        "code": "IS",
+        "regionZh": "冰岛",
+        "regionEn": "Iceland"
+      },
+      {
+        "name": "华沙 56",
+        "kind": "representative",
+        "matched": true,
+        "code": "PL",
+        "regionZh": "波兰",
+        "regionEn": "Poland"
+      },
+      {
+        "name": "布拉格 57",
+        "kind": "representative",
+        "matched": true,
+        "code": "CZ",
+        "regionZh": "捷克",
+        "regionEn": "Czechia"
+      },
+      {
+        "name": "布拉迪斯拉发 58",
+        "kind": "representative",
+        "matched": true,
+        "code": "SK",
+        "regionZh": "斯洛伐克",
+        "regionEn": "Slovakia"
+      },
+      {
+        "name": "布达佩斯 59",
+        "kind": "representative",
+        "matched": true,
+        "code": "HU",
+        "regionZh": "匈牙利",
+        "regionEn": "Hungary"
+      },
+      {
+        "name": "布加勒斯特 60",
+        "kind": "representative",
+        "matched": true,
+        "code": "RO",
+        "regionZh": "罗马尼亚",
+        "regionEn": "Romania"
+      },
+      {
+        "name": "索非亚 61",
+        "kind": "representative",
+        "matched": true,
+        "code": "BG",
+        "regionZh": "保加利亚",
+        "regionEn": "Bulgaria"
+      },
+      {
+        "name": "萨格勒布 62",
+        "kind": "representative",
+        "matched": true,
+        "code": "HR",
+        "regionZh": "克罗地亚",
+        "regionEn": "Croatia"
+      },
+      {
+        "name": "卢布尔雅那 63",
+        "kind": "representative",
+        "matched": true,
+        "code": "SI",
+        "regionZh": "斯洛文尼亚",
+        "regionEn": "Slovenia"
+      },
+      {
+        "name": "贝尔格莱德 64",
+        "kind": "representative",
+        "matched": true,
+        "code": "RS",
+        "regionZh": "塞尔维亚",
+        "regionEn": "Serbia"
+      },
+      {
+        "name": "塔林 65",
+        "kind": "representative",
+        "matched": true,
+        "code": "EE",
+        "regionZh": "爱沙尼亚",
+        "regionEn": "Estonia"
+      },
+      {
+        "name": "里加 66",
+        "kind": "representative",
+        "matched": true,
+        "code": "LV",
+        "regionZh": "拉脱维亚",
+        "regionEn": "Latvia"
+      },
+      {
+        "name": "维尔纽斯 67",
+        "kind": "representative",
+        "matched": true,
+        "code": "LT",
+        "regionZh": "立陶宛",
+        "regionEn": "Lithuania"
+      },
+      {
+        "name": "雅典 68",
+        "kind": "representative",
+        "matched": true,
+        "code": "GR",
+        "regionZh": "希腊",
+        "regionEn": "Greece"
+      },
+      {
+        "name": "利马索尔 69",
+        "kind": "representative",
+        "matched": true,
+        "code": "CY",
+        "regionZh": "塞浦路斯",
+        "regionEn": "Cyprus"
+      },
+      {
+        "name": "斯利马 70",
+        "kind": "representative",
+        "matched": true,
+        "code": "MT",
+        "regionZh": "马耳他",
+        "regionEn": "Malta"
+      },
+      {
+        "name": "基辅 71",
+        "kind": "representative",
+        "matched": true,
+        "code": "UA",
+        "regionZh": "乌克兰",
+        "regionEn": "Ukraine"
+      },
+      {
+        "name": "莫斯科 72",
+        "kind": "representative",
+        "matched": true,
+        "code": "RU",
+        "regionZh": "俄罗斯",
+        "regionEn": "Russia"
+      },
+      {
+        "name": "明斯克 73",
+        "kind": "representative",
+        "matched": true,
+        "code": "BY",
+        "regionZh": "白俄罗斯",
+        "regionEn": "Belarus"
+      },
+      {
+        "name": "基希讷乌 74",
+        "kind": "representative",
+        "matched": true,
+        "code": "MD",
+        "regionZh": "摩尔多瓦",
+        "regionEn": "Moldova"
+      },
+      {
+        "name": "第比利斯 75",
+        "kind": "representative",
+        "matched": true,
+        "code": "GE",
+        "regionZh": "格鲁吉亚",
+        "regionEn": "Georgia"
+      },
+      {
+        "name": "埃里温 76",
+        "kind": "representative",
+        "matched": true,
+        "code": "AM",
+        "regionZh": "亚美尼亚",
+        "regionEn": "Armenia"
+      },
+      {
+        "name": "巴库 77",
+        "kind": "representative",
+        "matched": true,
+        "code": "AZ",
+        "regionZh": "阿塞拜疆",
+        "regionEn": "Azerbaijan"
+      },
+      {
+        "name": "伊斯坦布尔 78",
+        "kind": "representative",
+        "matched": true,
+        "code": "TR",
+        "regionZh": "土耳其",
+        "regionEn": "Turkey"
+      },
+      {
+        "name": "特拉维夫 79",
+        "kind": "representative",
+        "matched": true,
+        "code": "IL",
+        "regionZh": "以色列",
+        "regionEn": "Israel"
+      },
+      {
+        "name": "迪拜 80",
+        "kind": "representative",
+        "matched": true,
+        "code": "AE",
+        "regionZh": "阿联酋",
+        "regionEn": "United Arab Emirates"
+      },
+      {
+        "name": "利雅得 81",
+        "kind": "representative",
+        "matched": true,
+        "code": "SA",
+        "regionZh": "沙特阿拉伯",
+        "regionEn": "Saudi Arabia"
+      },
+      {
+        "name": "多哈 82",
+        "kind": "representative",
+        "matched": true,
+        "code": "QA",
+        "regionZh": "卡塔尔",
+        "regionEn": "Qatar"
+      },
+      {
+        "name": "科威特城 83",
+        "kind": "representative",
+        "matched": true,
+        "code": "KW",
+        "regionZh": "科威特",
+        "regionEn": "Kuwait"
+      },
+      {
+        "name": "麦纳麦 84",
+        "kind": "representative",
+        "matched": true,
+        "code": "BH",
+        "regionZh": "巴林",
+        "regionEn": "Bahrain"
+      },
+      {
+        "name": "马斯喀特 85",
+        "kind": "representative",
+        "matched": true,
+        "code": "OM",
+        "regionZh": "阿曼",
+        "regionEn": "Oman"
+      },
+      {
+        "name": "安曼 86",
+        "kind": "representative",
+        "matched": true,
+        "code": "JO",
+        "regionZh": "约旦",
+        "regionEn": "Jordan"
+      },
+      {
+        "name": "开普敦 87",
+        "kind": "representative",
+        "matched": true,
+        "code": "ZA",
+        "regionZh": "南非",
+        "regionEn": "South Africa"
+      },
+      {
+        "name": "开罗 88",
+        "kind": "representative",
+        "matched": true,
+        "code": "EG",
+        "regionZh": "埃及",
+        "regionEn": "Egypt"
+      },
+      {
+        "name": "拉各斯 89",
+        "kind": "representative",
+        "matched": true,
+        "code": "NG",
+        "regionZh": "尼日利亚",
+        "regionEn": "Nigeria"
+      },
+      {
+        "name": "内罗毕 90",
+        "kind": "representative",
+        "matched": true,
+        "code": "KE",
+        "regionZh": "肯尼亚",
+        "regionEn": "Kenya"
+      },
+      {
+        "name": "阿克拉 91",
+        "kind": "representative",
+        "matched": true,
+        "code": "GH",
+        "regionZh": "加纳",
+        "regionEn": "Ghana"
+      },
+      {
+        "name": "卡萨布兰卡 92",
+        "kind": "representative",
+        "matched": true,
+        "code": "MA",
+        "regionZh": "摩洛哥",
+        "regionEn": "Morocco"
+      },
+      {
+        "name": "Sapporo 93",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "JP",
+        "regionZh": "日本",
+        "regionEn": "Japan"
+      },
+      {
+        "name": "Tokyo 94",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "JP",
+        "regionZh": "日本",
+        "regionEn": "Japan"
+      },
+      {
+        "name": "London 95",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "GB",
+        "regionZh": "英国",
+        "regionEn": "United Kingdom"
+      },
+      {
+        "name": "Venice 96",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "IT",
+        "regionZh": "意大利",
+        "regionEn": "Italy"
+      },
+      {
+        "name": "Brisbane 97",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "AU",
+        "regionZh": "澳大利亚",
+        "regionEn": "Australia"
+      },
+      {
+        "name": "布里斯本 98",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "AU",
+        "regionZh": "澳大利亚",
+        "regionEn": "Australia"
+      },
+      {
+        "name": "北爱尔兰 99",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "GB",
+        "regionZh": "英国",
+        "regionEn": "United Kingdom"
+      },
+      {
+        "name": "白俄罗斯 100",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "BY",
+        "regionZh": "白俄罗斯",
+        "regionEn": "Belarus"
+      },
+      {
+        "name": "印度尼西亚 101",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "ID",
+        "regionZh": "印度尼西亚",
+        "regionEn": "Indonesia"
+      },
+      {
+        "name": "Boston 102",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "US",
+        "regionZh": "美国",
+        "regionEn": "United States"
+      },
+      {
+        "name": "New York 103",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "US",
+        "regionZh": "美国",
+        "regionEn": "United States"
+      },
+      {
+        "name": "Sao Paulo 104",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "BR",
+        "regionZh": "巴西",
+        "regionEn": "Brazil"
+      },
+      {
+        "name": "Mexico City 105",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "MX",
+        "regionZh": "墨西哥",
+        "regionEn": "Mexico"
+      },
+      {
+        "name": "Cape Town 106",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "ZA",
+        "regionZh": "南非",
+        "regionEn": "South Africa"
+      },
+      {
+        "name": "Seoul 107",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "KR",
+        "regionZh": "韩国",
+        "regionEn": "South Korea"
+      },
+      {
+        "name": "Singapore 108",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "SG",
+        "regionZh": "新加坡",
+        "regionEn": "Singapore"
+      },
+      {
+        "name": "Bangkok 109",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "TH",
+        "regionZh": "泰国",
+        "regionEn": "Thailand"
+      },
+      {
+        "name": "Dubai 110",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "AE",
+        "regionZh": "阿联酋",
+        "regionEn": "United Arab Emirates"
+      },
+      {
+        "name": "Sydney 111",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "AU",
+        "regionZh": "澳大利亚",
+        "regionEn": "Australia"
+      },
+      {
+        "name": "Zurich 112",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "CH",
+        "regionZh": "瑞士",
+        "regionEn": "Switzerland"
+      },
+      {
+        "name": "Prague 113",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "CZ",
+        "regionZh": "捷克",
+        "regionEn": "Czechia"
+      },
+      {
+        "name": "Athens 114",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "GR",
+        "regionZh": "希腊",
+        "regionEn": "Greece"
+      },
+      {
+        "name": "Istanbul 115",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "TR",
+        "regionZh": "土耳其",
+        "regionEn": "Turkey"
+      },
+      {
+        "name": "Reykjavik 116",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "IS",
+        "regionZh": "冰岛",
+        "regionEn": "Iceland"
+      },
+      {
+        "name": "Dublin 117",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "IE",
+        "regionZh": "爱尔兰",
+        "regionEn": "Ireland"
+      },
+      {
+        "name": "Warsaw 118",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "PL",
+        "regionZh": "波兰",
+        "regionEn": "Poland"
+      },
+      {
+        "name": "Lisbon 119",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "PT",
+        "regionZh": "葡萄牙",
+        "regionEn": "Portugal"
+      },
+      {
+        "name": "中国香港 120",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "HK",
+        "regionZh": "香港",
+        "regionEn": "Hong Kong"
+      },
+      {
+        "name": "中国台湾 121",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "TW",
+        "regionZh": "台湾",
+        "regionEn": "Taiwan"
+      },
+      {
+        "name": "中国澳门 122",
+        "kind": "english-or-regression",
+        "matched": true,
+        "code": "MO",
+        "regionZh": "澳门",
+        "regionEn": "Macau"
+      },
+      {
+        "name": "Mystery-Node 01",
+        "kind": "unmatched",
+        "matched": false,
+        "code": "ZZ",
+        "regionZh": "未知地区",
+        "regionEn": "Unknown region"
+      },
+      {
+        "name": "Night Owl 02",
+        "kind": "unmatched",
+        "matched": false,
+        "code": "ZZ",
+        "regionZh": "未知地区",
+        "regionEn": "Unknown region"
+      },
+      {
+        "name": "Unmapped-Node 03",
+        "kind": "unmatched",
+        "matched": false,
+        "code": "ZZ",
+        "regionZh": "未知地区",
+        "regionEn": "Unknown region"
+      },
+      {
+        "name": "未知节点 04",
+        "kind": "unmatched",
+        "matched": false,
+        "code": "ZZ",
+        "regionZh": "未知地区",
+        "regionEn": "Unknown region"
+      },
+      {
+        "name": "CN2 GIA专线 05",
+        "kind": "unmatched",
+        "matched": false,
+        "code": "ZZ",
+        "regionZh": "未知地区",
+        "regionEn": "Unknown region"
+      },
+      {
+        "name": "Nice Node 06",
+        "kind": "unmatched",
+        "matched": false,
+        "code": "ZZ",
+        "regionZh": "未知地区",
+        "regionEn": "Unknown region"
+      },
+      {
+        "name": "Split Tunnel 07",
+        "kind": "unmatched",
+        "matched": false,
+        "code": "ZZ",
+        "regionZh": "未知地区",
+        "regionEn": "Unknown region"
+      },
+      {
+        "name": "Victoria 08",
+        "kind": "unmatched",
+        "matched": false,
+        "code": "ZZ",
+        "regionZh": "未知地区",
+        "regionEn": "Unknown region"
+      }
+    ]
+  }
+}

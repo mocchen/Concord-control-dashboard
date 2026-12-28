@@ -1,7 +1,7 @@
 import { brandIcon, icon } from '../icons.js';
 import { readCache, writeCache } from '../page-cache.js';
 import { groupIconElement } from '../group-icon.js?v=2026122608';
-import { flagIconElement } from '../flag-icon.js';
+import { flagIconElement } from '../flag-icon.js?v=2026122809';
 import { emptyState, h, openModal, toast } from '../ui.js?v=20261225-1';
 import {
   apiDisplay,
@@ -20,7 +20,7 @@ import {
   qualityForDelay,
   proxyCapabilityTags,
   visibleProxyGroups,
-} from '../utils.js';
+} from '../utils.js?v=2026122809';
 
 const MODE_LABELS = { rule: '规则', global: '全局', direct: '直连' };
 const IP_API_STORAGE_KEY = 'concord.dashboard.ipApi';
@@ -2145,7 +2145,7 @@ export function renderDashboard(container, ctx) {
           ms: Math.max(1, Math.round(performance.now() - started)),
         })),
         ctx.api.configs({ timeout: 8000 }),
-        ctx.api.proxies({ timeout: 8000 }),
+        ctx.api.proxies({ timeout: 15000 }),
       ]);
       let anySuccess = false;
       const [versionResult, configResult, proxyResult] = results;

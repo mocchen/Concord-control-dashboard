@@ -1,6 +1,6 @@
 import { icon } from '../icons.js';
 import { readCache, writeCache, fetchShared } from '../page-cache.js';
-import { renderRules } from './rules.js?v=2026122559';
+import { renderRules } from './rules.js?v=2026122809';
 import {
   confirmDialog,
   h,
@@ -16,7 +16,7 @@ import {
   isAbortError,
   normalizeTestUrl,
   visibleProxyGroups,
-} from '../utils.js';
+} from '../utils.js?v=2026122809';
 
 const GEO_RESOURCES = [
   { key: 'mmdb', title: 'GeoIP 数据库', detail: 'MMDB', icon: 'globe' },

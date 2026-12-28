@@ -1,4 +1,5 @@
-import { flagCodeForName } from './flag-icon.js';
+import { flagCodeForName } from './flag-icon.js?v=2026122809';
+import { CITY_TERMS, ZH_REGIONS } from './city-regions.js?v=2026122809';
 
 // code: [lat, lon, 中文名, English name]
 export const COUNTRY_GEO = {
@@ -100,76 +101,31 @@ export const COUNTRY_GEO = {
 
 const ISO_FLAG = /[\u{1F1E6}-\u{1F1FF}]{2}/u;
 
-const ZH_REGIONS = [
-  ['HK', ['香港', '港岛', '九龙', 'HongKong']],
-  ['TW', ['台湾', '台灣', '台北', '新竹', '高雄']],
-  ['MO', ['澳门', '澳門']],
-  ['CN', ['上海', '北京', '广州', '深圳', '杭州', '成都', '江苏', '浙江', '广东']],
-  ['JP', ['日本', '东京', '東京', '大阪', '京都', '名古屋', '北海道', '冲绳', '软银']],
-  ['KR', ['韩国', '韓國', '首尔', '首爾', '釜山']],
-  ['SG', ['新加坡', '狮城', '獅城', 'SGP']],
-  ['MY', ['马来西亚', '馬來西亞', '吉隆坡']],
-  ['TH', ['泰国', '泰國', '曼谷']],
-  ['VN', ['越南', '河内', '胡志明']],
-  ['ID', ['印尼', '印度尼西亚', '雅加达', '巴厘岛']],
-  ['PH', ['菲律宾', '馬尼拉', '马尼拉']],
-  ['IN', ['印度', '孟买', '新德里', '班加罗尔']],
-  ['US', [
-    '美国', '美國', '美西', '美东', '美中', '加州', '加利福尼亚', '洛杉矶', '洛杉磯', '硅谷', '圣何塞', '聖何塞',
-    '旧金山', '舊金山', '西雅图', '西雅圖', '俄勒冈', '波特兰', '纽约', '紐約', '芝加哥', '达拉斯', '华盛顿', '迈阿密', '凤凰城', '亚特兰大', '丹佛', '盐湖城', '拉斯维加斯',
-  ]],
-  ['CA', ['加拿大', '多伦多', '多倫多', '温哥华', '溫哥華', '蒙特利尔']],
-  ['MX', ['墨西哥', '墨城']],
-  ['BR', ['巴西', '圣保罗', '聖保羅', '里约']],
-  ['AR', ['阿根廷', '布宜诺斯艾利斯']],
-  ['CL', ['智利', '圣地亚哥']],
-  ['CO', ['哥伦比亚', '波哥大']],
-  ['AU', ['澳大利亚', '澳洲', '悉尼', '雪梨', '墨尔本', '布里斯班', '珀斯']],
-  ['NZ', ['新西兰', '新西蘭', '奥克兰', '奧克蘭', '惠灵顿']],
-  ['GB', ['英国', '英國', '伦敦', '倫敦', '曼彻斯特', '苏格兰']],
-  ['IE', ['爱尔兰', '愛爾蘭', '都柏林']],
-  ['DE', ['德国', '德國', '法兰克福', '法蘭克福', '柏林', '慕尼黑', '纽伦堡', '杜塞尔多夫']],
-  ['FR', ['法国', '法國', '巴黎', '马赛']],
-  ['NL', ['荷兰', '荷蘭', '阿姆斯特丹', '鹿特丹']],
-  ['BE', ['比利时', '布魯塞爾', '布鲁塞尔']],
-  ['LU', ['卢森堡', '盧森堡']],
-  ['CH', ['瑞士', '苏黎世', '蘇黎世', '日内瓦']],
-  ['AT', ['奥地利', '奧地利', '维也纳']],
-  ['ES', ['西班牙', '马德里', '巴塞罗那']],
-  ['PT', ['葡萄牙', '里斯本']],
-  ['IT', ['意大利', '米兰', '米蘭', '罗马']],
-  ['SE', ['瑞典', '斯德哥尔摩']],
-  ['NO', ['挪威', '奥斯陆']],
-  ['DK', ['丹麦', '丹麥', '哥本哈根']],
-  ['FI', ['芬兰', '芬蘭', '赫尔辛基']],
-  ['IS', ['冰岛', '冰島', '雷克雅未克']],
-  ['PL', ['波兰', '波蘭', '华沙']],
-  ['CZ', ['捷克', '布拉格']],
-  ['SK', ['斯洛伐克', '布拉迪斯拉发']],
-  ['HU', ['匈牙利', '布达佩斯']],
-  ['RO', ['罗马尼亚', '布加勒斯特']],
-  ['GR', ['希腊', '希臘', '雅典']],
-  ['EE', ['爱沙尼亚', '塔林']],
-  ['LV', ['拉脱维亚', '里加']],
-  ['LT', ['立陶宛', '维尔纽斯']],
-  ['RU', ['俄罗斯', '俄羅斯', '俄国', '莫斯科', '圣彼得堡', '新西伯利亚', '海参崴']],
-  ['UA', ['乌克兰', '烏克蘭', '基辅']],
-  ['TR', ['土耳其', '伊斯坦布尔', '安卡拉']],
-  ['IL', ['以色列', '特拉维夫']],
-  ['AE', ['阿联酋', '阿聯酋', '迪拜', '杜拜', '阿布扎比']],
-  ['SA', ['沙特', '利雅得']],
-  ['QA', ['卡塔尔', '卡塔爾', '多哈']],
-  ['ZA', ['南非', '约翰内斯堡', '开普敦']],
-  ['EG', ['埃及', '开罗']],
-  ['NG', ['尼日利亚', '拉各斯']],
-  ['KE', ['肯尼亚', '内罗毕']],
-  ['MA', ['摩洛哥', '卡萨布兰卡']],
-];
-
 const ZH_PATTERNS = ZH_REGIONS.map(([code, terms]) => ({
   code,
   re: new RegExp(terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i'),
 }));
+
+// Curated major cities: match whole Latin words to avoid substring hits like
+// "lima" inside another word, while CJK names still match via the same boundary.
+const CITY_PATTERNS = Object.entries(CITY_TERMS).map(([code, terms]) => ({
+  code,
+  re: new RegExp(
+    `(?<![A-Za-z])(?:${terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![A-Za-z])`,
+    'i',
+  ),
+}));
+
+// Case-sensitive uppercase ISO region tokens (HK-01, US-LA-01, …) so names
+// without Chinese keywords or flag emoji (common in mihomo subscriptions)
+// still resolve. CN is excluded to avoid treating "CN2" line tags as a region.
+const UPPER_ISO_CODES = [
+  'HK', 'TW', 'MO', 'JP', 'KR', 'SG', 'MY', 'TH', 'VN', 'ID', 'PH', 'IN', 'PK', 'BD', 'KH', 'LA', 'MM', 'KZ',
+  'US', 'CA', 'MX', 'BR', 'AR', 'CL', 'CO', 'PE', 'VE', 'AU', 'NZ',
+  'GB', 'UK', 'IE', 'DE', 'FR', 'NL', 'BE', 'LU', 'CH', 'AT', 'ES', 'PT', 'IT', 'SE', 'NO', 'DK', 'FI', 'IS', 'PL', 'CZ', 'SK', 'HU', 'RO', 'BG', 'HR', 'SI', 'EE', 'LV', 'LT', 'GR', 'UA', 'RU', 'BY',
+  'TR', 'IL', 'AE', 'SA', 'QA', 'KW', 'BH', 'OM', 'ZA', 'EG', 'NG', 'KE', 'MA',
+].filter((code) => code === 'UK' || (code !== 'CN' && COUNTRY_GEO[code]));
+const UPPER_ISO_RE = new RegExp(`(?:^|[^A-Za-z])(${UPPER_ISO_CODES.join('|')})(?![A-Za-z])`);
 
 export function countryCodeForNode(name) {
   const text = String(name || '');
@@ -178,8 +134,22 @@ export function countryCodeForNode(name) {
     const cc = [...emoji[0]].map((c) => String.fromCharCode(c.codePointAt(0) - 0x1f1e6 + 65)).join('');
     if (COUNTRY_GEO[cc]) return cc;
   }
-  for (const { code, re } of ZH_PATTERNS) {
-    if (re.test(text)) return code;
+  // Longest matched name wins so embedded substrings do not misclassify:
+  // 布里斯本 → 澳大利亚 (not 里斯本/葡萄牙), 威尼斯 → 意大利 (not 尼斯/法国).
+  let bestCode = '';
+  let bestLength = 0;
+  for (const pattern of [...ZH_PATTERNS, ...CITY_PATTERNS]) {
+    const match = pattern.re.exec(text);
+    if (match && match[0].length > bestLength) {
+      bestCode = pattern.code;
+      bestLength = match[0].length;
+    }
+  }
+  if (bestCode) return bestCode;
+  const upper = text.match(UPPER_ISO_RE);
+  if (upper) {
+    const cc = upper[1] === 'UK' ? 'GB' : upper[1];
+    if (COUNTRY_GEO[cc]) return cc;
   }
   const fromFlag = (flagCodeForName(text) || '').toUpperCase();
   if (fromFlag && COUNTRY_GEO[fromFlag]) return fromFlag;
