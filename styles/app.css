@@ -615,6 +615,27 @@ textarea:focus-visible,
   box-shadow: 0 0 0 4px var(--bad-soft);
 }
 
+.status-pill.demo {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+.status-pill.demo .status-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+[data-theme="dark"] .status-pill.demo {
+  color: #cfe3ff;
+  background: rgba(80, 140, 255, 0.16);
+}
+
+[data-theme="dark"] .status-pill.demo .status-dot {
+  background: #8fc1ff;
+  box-shadow: 0 0 0 4px rgba(80, 140, 255, 0.18);
+}
+
 .icon-btn {
   display: inline-grid;
   flex: none;

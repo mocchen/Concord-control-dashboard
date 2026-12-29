@@ -7,6 +7,16 @@
 
 界面支持中文和 English：点击右上角的 `EN / 中` 按钮即可切换，选择会保存在浏览器中。也可以用 `?lang=en` 或 `?lang=zh` 指定初始语言。
 
+## 在线演示
+
+GitHub Pages 上提供了一个纯静态的在线演示，全部使用虚拟数据，不会连接任何真实核心：
+
+<https://mocchen.github.io/Concord-control-dashboard/>
+
+- 打开后自动进入「在线演示」模式：130 个虚拟城市节点、92 个地区，以及模拟的流量、连接、规则、日志与工具数据。
+- 点击右上角的「在线演示」状态可打开连接设置，切换为连接自己的核心（受 HTTPS 页面限制，需要可用的 HTTPS 接口）；URL 加 `?demo=0` 可关闭演示模式。
+- 本地静态预览也可以用 `?demo=1` 体验同一套演示数据，例如运行 `node dev-server.mjs --port 8787` 后打开 `http://127.0.0.1:8787/?demo=1`。
+
 ## 截图
 
 ![Concord 控制面板浅色主题](screenshots/preview-light.png)

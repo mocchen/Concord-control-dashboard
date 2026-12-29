@@ -63,6 +63,7 @@ const state = {
   themeMode: localStorage.getItem(KEYS.theme) ?? 'system',
   sidebarCollapsed: localStorage.getItem(KEYS.sidebar) === '1',
   testUrl: localStorage.getItem(KEYS.testUrl) ?? '',
+  demo: false,
   online: null,
   api: null,
   version: null,
@@ -306,7 +307,8 @@ function renderSidebarState() {
 
 function renderStatus() {
   let label;
-  if (!state.api) label = '未连接';
+  if (state.demo) label = '在线演示';
+  else if (!state.api) label = '未连接';
   else if (state.online === true) label = '已连接';
   else if (state.online === false) label = '离线';
   else label = '连接中';
@@ -317,13 +319,19 @@ function renderStatus() {
   els.sideStatus.textContent = label;
   els.statusPill.classList.toggle('offline', offline);
   els.statusPill.classList.toggle('online', connected);
-  els.statusPill.title = state.apiBase
-    ? `${apiDisplay(state.apiBase)} — 点击修改连接`
-    : '连接到 Concord';
+  els.statusPill.classList.toggle('demo', Boolean(state.demo));
+  els.statusPill.title = state.demo
+    ? '在线演示 · 全部为虚拟数据，点击可连接真实核心'
+    : state.apiBase
+      ? `${apiDisplay(state.apiBase)} — 点击修改连接`
+      : '连接到 Concord';
   els.apiCard.classList.toggle('offline', offline);
+  els.apiCard.classList.toggle('demo', Boolean(state.demo));
   els.sideDot.classList.toggle('online', connected);
   els.sideDot.classList.toggle('offline', offline);
-  els.sideUrl.textContent = state.apiBase ? apiDisplay(state.apiBase) : '—';
+  els.sideUrl.textContent = state.demo
+    ? '虚拟数据 · 130 节点'
+    : state.apiBase ? apiDisplay(state.apiBase) : '—';
 }
 
 function updateApiCard() {
@@ -690,7 +698,7 @@ function openConnectionModal({ firstRun = false, initialError = '' } = {}) {
     autocomplete: 'off',
     spellcheck: 'false',
     placeholder: 'http://127.0.0.1:9090',
-    value: state.apiBase || 'http://127.0.0.1:9090',
+    value: state.demo ? 'http://127.0.0.1:9090' : state.apiBase || 'http://127.0.0.1:9090',
   });
   const secretInput = h('input', {
     class: 'input',
@@ -735,7 +743,9 @@ function openConnectionModal({ firstRun = false, initialError = '' } = {}) {
   form.append(
     h('p', {
       class: 'connect-intro',
-      text: '将面板连接到 Concord 的 Clash 兼容 API，通常填写配置中的 external-controller 和 secret。',
+      text: state.demo
+        ? '当前是在线演示模式，所有数据均为虚拟。填写真实核心的 Clash 兼容 API 与密钥即可切换为真实连接。'
+        : '将面板连接到 Concord 的 Clash 兼容 API，通常填写配置中的 external-controller 和 secret。',
     }),
     field('API 地址', apiInput, '例如 http://127.0.0.1:9090'),
     field('密钥', secretInput, '控制器未设置密钥时留空。'),
@@ -775,8 +785,14 @@ function openConnectionModal({ firstRun = false, initialError = '' } = {}) {
       state.secret = secret;
       state.remember = rememberValue;
       state.api = probe;
+      state.demo = false;
       state.version = version;
       state.connectionPromptPending = false;
+      if (new URLSearchParams(location.search).has('demo')) {
+        const next = new URL(location.href);
+        next.searchParams.delete('demo');
+        history.replaceState(null, '', `${next.pathname}${next.search}${next.hash}`);
+      }
       persistConnection(base, secret, rememberValue);
       setOnline(true);
       updateApiCard();
@@ -1054,9 +1070,34 @@ function performMount(useFallbackAnim) {
   }
 }
 
+async function startDemoMode() {
+  const { DemoClashApi, installDemoFetch } = await import('./demo-api.js?v=2026122901');
+  installDemoFetch();
+  const demoApi = new DemoClashApi();
+  state.demo = true;
+  state.api = demoApi;
+  state.apiBase = '在线演示';
+  state.secret = '';
+  state.version = await demoApi.version({ timeout: 4000 });
+  state.online = true;
+  state.connectionPromptPending = false;
+  updateApiCard();
+  mountView();
+  toast('在线演示模式：所有节点与数据均为虚拟。点击右上角状态可连接真实核心。', 'info', { duration: 6500 });
+}
+
 async function boot() {
   const params = new URLSearchParams(location.search);
   const queryApi = params.get('api');
+  const demoParam = params.get('demo');
+  const hostedDemo = /\.github\.io$/i.test(location.hostname);
+  const demoRequested = demoParam === '1' || demoParam === 'true'
+    || (hostedDemo && demoParam !== '0' && !queryApi && !state.apiBase);
+  if (demoRequested) {
+    await startDemoMode();
+    state.healthTimer = setInterval(runHealthCheck, 10_000);
+    return;
+  }
   let base = queryApi || state.apiBase;
   if (base) {
     try {
